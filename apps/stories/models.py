@@ -315,6 +315,9 @@ class Story(models.Model):
     slug            = models.SlugField(unique=True, max_length=300)
     description     = models.TextField()
     cover_image     = models.ImageField(upload_to='covers/', blank=True, null=True)
+    # Optional wide picture for the home banner if the book is promoted
+    # (about 1200×325); without it the banner falls back to the cover
+    banner_image    = models.ImageField(upload_to='banners/books/', blank=True, null=True)
     genre           = models.ForeignKey(Genre, on_delete=models.SET_NULL, null=True, related_name='stories')
     subgenre        = models.ForeignKey(
         Subgenre, on_delete=models.SET_NULL, null=True, blank=True,
@@ -521,10 +524,11 @@ class PromoBanner(models.Model):
             return request.build_absolute_uri(url) if request else url
         if self.image_url:
             return self.image_url
-        # No picture uploaded: use the linked book's cover
-        story = Story.objects.filter(slug=self.slug).only('cover_image').first() if self.slug else None
-        if story and story.cover_image:
-            url = story.cover_image.url
+        # No picture uploaded: use the linked book's banner, else its cover
+        story = Story.objects.filter(slug=self.slug).only('banner_image', 'cover_image').first() if self.slug else None
+        pic = story and (story.banner_image or story.cover_image)
+        if pic:
+            url = pic.url
             return request.build_absolute_uri(url) if request else url
         return ''
     

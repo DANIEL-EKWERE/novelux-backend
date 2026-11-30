@@ -313,3 +313,84 @@ class BannerFixesTests(TestCase):
     def test_banner_needs_a_picture_or_a_book_cover(self):
         r = self.c.post('/api/editorial/ce/promo-center/banners/', {'title': 'Sale'}, format='multipart')
         self.assertEqual(r.status_code, 400)
+
+
+class BookBannerTests(TestCase):
+    """Authors may add a promotion banner; the team can set one for them."""
+    def img(self, name='b.png'):
+        import io
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        buf = io.BytesIO()
+        Image.new('RGB', (24, 8), (193, 95, 60)).save(buf, 'PNG')
+        return SimpleUploadedFile(name, buf.getvalue(), 'image/png')
+
+    def setUp(self):
+        self.promo = User.objects.create_user(email='p@x.com', username='tola', password='x', role='promo')
+        self.se = User.objects.create_user(email='se@x.com', username='se', password='x', role='se')
+        self.author = User.objects.create_user(email='a@x.com', username='amaka', password='x', role='author')
+        AuthorEditorLink.objects.create(author=self.author, assigned_se=self.se)
+        self.book = Story.objects.create(author=self.author, title='Spare Luna', slug='spare-luna', status='ongoing',
+                                         cover_image=self.img('cover.png'))
+        self.c = APIClient()
+
+    def test_banner_uses_the_books_banner_before_its_cover(self):
+        self.c.force_authenticate(self.promo)
+        r = self.c.post('/api/editorial/ce/promo-center/books/spare-luna/banner/', {'image': self.img()}, format='multipart')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertIn('banners/books', r.data['banner'])
+        self.c.post('/api/editorial/ce/promo-center/banners/', {'slug': 'spare-luna'}, format='multipart')
+        self.assertIn('banners/books', APIClient().get('/api/stories/banners/').data[0]['image'])
+        # Removed: back to the cover
+        self.c.delete('/api/editorial/ce/promo-center/books/spare-luna/banner/')
+        self.assertIn('covers/', APIClient().get('/api/stories/banners/').data[0]['image'])
+        # The book search tells the team whether a book has one
+        self.assertIsNone(self.c.get('/api/editorial/ce/promo-center/books/', {'q': 'Spare'}).data[0]['banner'])
+
+    def test_promotion_request_asks_the_author_once(self):
+        from apps.notifications.models import Notification
+        self.c.force_authenticate(self.se)
+        for section in ('fresh-reads', 'just-your-style'):
+            r = self.c.post('/api/editorial/promotion-requests/', {'story_slug': 'spare-luna', 'tab': 'werewolf',
+                                                                   'section': section, 'message': 'Strong start'})
+            self.assertEqual(r.status_code, 201, r.data)
+        asks = Notification.objects.filter(recipient=self.author, data__kind='banner_ask')
+        self.assertEqual(asks.count(), 1)
+        # The author's dashboard offers it until they add one
+        self.c.force_authenticate(self.author)
+        self.assertEqual([b['slug'] for b in self.c.get('/api/stories/my-promotions/').data['banner_asks']],
+                         ['spare-luna'])
+        r = self.c.patch('/api/stories/spare-luna/', {'banner_image': self.img()}, format='multipart')
+        self.assertIn(r.status_code, (200, 202), getattr(r, 'data', None))
+        self.assertEqual(self.c.get('/api/stories/my-promotions/').data['banner_asks'], [])
+
+    def test_books_with_a_banner_are_not_asked(self):
+        from apps.notifications.models import Notification
+        self.book.banner_image = self.img()
+        self.book.save()
+        self.c.force_authenticate(self.se)
+        self.c.post('/api/editorial/promotion-requests/', {'story_slug': 'spare-luna', 'tab': 'werewolf',
+                                                           'section': 'fresh-reads', 'message': 'x'})
+        self.assertFalse(Notification.objects.filter(data__kind='banner_ask').exists())
+
+    def test_team_crops_the_cover(self):
+        import io
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        buf = io.BytesIO()
+        Image.new('RGB', (400, 600), (40, 40, 40)).save(buf, 'PNG')
+        self.book.cover_image = SimpleUploadedFile('tall.png', buf.getvalue(), 'image/png')
+        self.book.save()
+        self.c.force_authenticate(self.promo)
+        # Saved on the book for the author…
+        r = self.c.post('/api/editorial/ce/promo-center/books/spare-luna/banner/', {'crop': '0,0.2,1,0.27'})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.book.refresh_from_db()
+        with self.book.banner_image.open('rb') as f:
+            self.assertEqual(Image.open(f).size, (1200, 325))
+        # …or just on one home banner
+        r = self.c.post('/api/editorial/ce/promo-center/banners/', {'slug': 'spare-luna', 'crop': '0,0.5,1,0.27'})
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertIn('spare-luna-banner', APIClient().get('/api/stories/banners/').data[0]['image'])
+        self.assertEqual(self.c.post('/api/editorial/ce/promo-center/banners/', {'title': 'x', 'slug': 'spare-luna',
+                                                                               'crop': 'nonsense'}).status_code, 400)

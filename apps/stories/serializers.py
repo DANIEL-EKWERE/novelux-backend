@@ -186,7 +186,7 @@ class StoryCreateUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model  = Story
         fields = [
-            'title', 'synopsis', 'description', 'story_outline', 'cover_image',
+            'title', 'synopsis', 'description', 'story_outline', 'cover_image', 'banner_image',
             'genre_id', 'subgenre_id', 'tag_ids',
             'language', 'status', 'update_schedule', 'chapters_per_week',
             'plot_summary', 'gender', 'target_word_count', 'target_audience',
@@ -197,6 +197,11 @@ class StoryCreateUpdateSerializer(serializers.ModelSerializer):
     def validate_cover_image(self, value):
         if value and hasattr(value, 'size') and value.size > 2 * 1024 * 1024:
             raise serializers.ValidationError('Cover image must not exceed 2MB.')
+        return value
+
+    def validate_banner_image(self, value):
+        if value and hasattr(value, 'size') and value.size > 2 * 1024 * 1024:
+            raise serializers.ValidationError('Banner image must not exceed 2MB. Use the Compress button.')
         return value
 
     def validate(self, data):
@@ -235,6 +240,8 @@ class StoryCreateUpdateSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         tags = validated_data.pop('tags', None)
+        if str(self.initial_data.get('remove_banner', '')).lower() in ('1', 'true'):
+            validated_data['banner_image'] = None
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
         instance.save()

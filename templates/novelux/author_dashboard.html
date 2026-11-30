@@ -608,6 +608,7 @@ html.dark .sys-notice.success{color:hsl(142 60% 55%);}
   <!-- ══════ PAGE: DASHBOARD ══════ -->
   <div class="page active" id="page-dashboard">
 
+    <div id="bannerAsksHome"></div>
     <div id="offerNotice" style="display:none;margin:0 0 14px;padding:12px 16px;border-radius:12px;border:1px solid hsl(330 70% 45% / .35);background:hsl(330 70% 45% / .08);cursor:pointer;" onclick="document.querySelector('.nav-btn[onclick*=promotions]')?.click()"></div>
     <!-- Banner Carousel -->
     <div class="banner-carousel" id="bannerCarousel">
@@ -780,6 +781,28 @@ html.dark .sys-notice.success{color:hsl(142 60% 55%);}
                   </div>
                   <div id="coverCompressStatus" style="display:none;margin-top:6px;font-size:12px;padding:9px 12px;border-radius:6px;"></div>
                 </div>
+              </div>
+              <div class="form-group" style="grid-column:1/-1">
+                <label class="form-label">Promotion Banner <span style="font-weight:400;color:var(--muted-fg);">(optional)</span></label>
+                <div style="font-size:12px;color:var(--muted-fg);line-height:1.55;margin-bottom:8px;padding:10px 12px;border-radius:6px;background:var(--muted);border:1px solid var(--border);">
+                  📣 <b>Only used if your book is promoted</b> — it becomes the wide banner on the HuxNovel app's home screen. Recommended <b>1200 × 325 px</b> (about 4:1), JPG or PNG, max 2MB. Keep the title and faces near the middle. No banner? We'll use your cover instead.
+                </div>
+                <div id="cbDrop" onclick="document.getElementById('cbInput').click()" style="border:2px dashed var(--border);border-radius:8px;padding:18px;text-align:center;cursor:pointer;background:var(--muted);" onmouseover="this.style.borderColor='var(--primary)'" onmouseout="this.style.borderColor='var(--border)'">
+                  <div id="cbPreview" style="display:none;"><img id="cbImg" alt="" style="width:100%;aspect-ratio:1200/325;object-fit:cover;border-radius:6px;display:block;"/></div>
+                  <div id="cbPlaceholder">
+                    <p style="font-size:13px;color:var(--muted-fg);margin:0;">Click to upload a promotion banner</p>
+                    <p style="font-size:11px;color:var(--muted-fg);margin:4px 0 0;">Wide picture · 1200 × 325 px recommended</p>
+                  </div>
+                </div>
+                <input type="file" id="cbInput" accept="image/*" style="display:none" onchange="bannerPicked('cb')"/>
+                <div id="cbInfo" style="display:none;margin-top:8px;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:6px;background:var(--muted);border:1px solid var(--border);">
+                  <span id="cbSize" style="font-size:12px;font-weight:500;"></span>
+                  <span style="display:flex;gap:6px;flex-shrink:0;">
+                    <button type="button" id="cbCompress" onclick="bannerCompress('cb')" style="display:none;font-size:12px;padding:6px 12px;background:var(--primary);color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:500;">Compress Image</button>
+                    <button type="button" onclick="bannerRemove('cb')" style="font-size:12px;padding:6px 12px;background:transparent;color:var(--muted-fg);border:1px solid var(--border);border-radius:5px;cursor:pointer;">Remove</button>
+                  </span>
+                </div>
+                <div id="cbWarn" style="display:none;margin-top:6px;font-size:12px;color:#b7791f;"></div>
               </div>
               <div class="form-group" style="grid-column:1/-1">
                 <label class="form-label">Synopsis / Hook <span class="req">*</span></label>
@@ -1256,6 +1279,7 @@ html.dark .sys-notice.success{color:hsl(142 60% 55%);}
         <h2 class="promo-h">Promotion offers for you</h2>
         <div id="offerList"></div>
       </div>
+      <div id="bannerAsks"></div>
       <h2 class="promo-h">Promotion slots</h2>
       <div id="promoList"><div class="promo-empty">Loading…</div></div>
       <div id="promoHighlightsWrap" style="display:none;">
@@ -1688,6 +1712,35 @@ html.dark .sys-notice.success{color:hsl(142 60% 55%);}
 </div>
 
 <!-- BULK UPLOAD -->
+<div class="modal-overlay" id="bannerModal" onclick="if(event.target===this)closeBannerModal()">
+  <div class="modal-box" style="max-width:560px;">
+    <h3 style="margin:0 0 4px;font-size:17px;">Promotion banner</h3>
+    <p id="bannerModalTitle" style="margin:0 0 14px;font-size:13px;color:var(--muted-fg);"></p>
+    <div style="font-size:12px;color:var(--muted-fg);line-height:1.55;margin-bottom:8px;padding:10px 12px;border-radius:6px;background:var(--muted);border:1px solid var(--border);">
+                  📣 <b>Only used if your book is promoted</b> — it becomes the wide banner on the HuxNovel app's home screen. Recommended <b>1200 × 325 px</b> (about 4:1), JPG or PNG, max 2MB. Keep the title and faces near the middle. No banner? We'll use your cover instead.
+                </div>
+                <div id="mbDrop" onclick="document.getElementById('mbInput').click()" style="border:2px dashed var(--border);border-radius:8px;padding:18px;text-align:center;cursor:pointer;background:var(--muted);" onmouseover="this.style.borderColor='var(--primary)'" onmouseout="this.style.borderColor='var(--border)'">
+                  <div id="mbPreview" style="display:none;"><img id="mbImg" alt="" style="width:100%;aspect-ratio:1200/325;object-fit:cover;border-radius:6px;display:block;"/></div>
+                  <div id="mbPlaceholder">
+                    <p style="font-size:13px;color:var(--muted-fg);margin:0;">Click to upload a promotion banner</p>
+                    <p style="font-size:11px;color:var(--muted-fg);margin:4px 0 0;">Wide picture · 1200 × 325 px recommended</p>
+                  </div>
+                </div>
+                <input type="file" id="mbInput" accept="image/*" style="display:none" onchange="bannerPicked('mb')"/>
+                <div id="mbInfo" style="display:none;margin-top:8px;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:6px;background:var(--muted);border:1px solid var(--border);">
+                  <span id="mbSize" style="font-size:12px;font-weight:500;"></span>
+                  <span style="display:flex;gap:6px;flex-shrink:0;">
+                    <button type="button" id="mbCompress" onclick="bannerCompress('mb')" style="display:none;font-size:12px;padding:6px 12px;background:var(--primary);color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:500;">Compress Image</button>
+                    <button type="button" onclick="bannerRemove('mb')" style="font-size:12px;padding:6px 12px;background:transparent;color:var(--muted-fg);border:1px solid var(--border);border-radius:5px;cursor:pointer;">Remove</button>
+                  </span>
+                </div>
+                <div id="mbWarn" style="display:none;margin-top:6px;font-size:12px;color:#b7791f;"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+      <button class="btn btn-ghost btn-sm" onclick="closeBannerModal()">Cancel</button>
+      <button class="btn btn-primary btn-sm" id="mbSave" onclick="saveBannerModal()">Save banner</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="bulkUploadModal" onclick="if(event.target===this)closeBulkUpload()">
   <div class="modal-box" style="max-width:640px;">
     <div class="modal-head">
@@ -1928,6 +1981,7 @@ function renderFullBooks(filter){
         <span class="badge ${b.badge_class}">${b.status}</span>
         <button class="btn btn-ghost btn-sm" onclick="openStoryChapters('${b.slug}','${b.title.replace(/'/g,"\\'")}');showPage('chapters',document.querySelector('[onclick*=chapters]'))">Chapters</button>
         ${(cs==='none'||cs==='rejected')?`<button class="btn btn-outline btn-sm" onclick="openEditStory('${b.slug}','${b.title.replace(/'/g,"\\'")}')">Edit</button>`:''}
+        <button class="btn btn-ghost btn-sm" title="Promotion banner (optional)" onclick="openBannerModal('${b.slug}','${b.title.replace(/'/g,"\\'")}')">Banner</button>
         ${applyBtn}
       </div>
     </div>`;
@@ -2181,6 +2235,7 @@ async function loadPromotions(){
     list.innerHTML = '<div class="promo-empty">Could not load your promotions. Please try again.</div>';
     return;
   }
+  renderBannerAsks(d.banner_asks || []);
   document.getElementById('promo-live').textContent = d.summary.live;
   document.getElementById('promo-next').textContent = d.summary.scheduled;
   document.getElementById('promo-hl').textContent   = d.summary.highlights;
@@ -3146,6 +3201,145 @@ async function compressCoverImage(mode){
   }
 }
 
+// ── Promotion banner (optional; used if the book is promoted) ──────────────
+const _banner = { cb: {}, mb: {} };
+function _bannerReset(p){
+  _banner[p] = {};
+  document.getElementById(p + 'Input').value = '';
+  document.getElementById(p + 'Preview').style.display = 'none';
+  document.getElementById(p + 'Placeholder').style.display = 'block';
+  document.getElementById(p + 'Info').style.display = 'none';
+  document.getElementById(p + 'Warn').style.display = 'none';
+}
+function _bannerShow(p, url){
+  document.getElementById(p + 'Img').src = url;
+  document.getElementById(p + 'Preview').style.display = 'block';
+  document.getElementById(p + 'Placeholder').style.display = 'none';
+}
+function bannerPicked(p){
+  const file = document.getElementById(p + 'Input').files[0];
+  if(!file) return;
+  _banner[p] = { file, blob: null, remove: false, existing: _banner[p].existing };
+  const url = URL.createObjectURL(file);
+  _bannerShow(p, url);
+  const info = document.getElementById(p + 'Info'), size = document.getElementById(p + 'Size'), comp = document.getElementById(p + 'Compress');
+  info.style.display = 'flex';
+  const big = file.size > MAX_COVER_SIZE;
+  size.innerHTML = big ? `<span style="color:#e53e3e;">${formatBytes(file.size)} — over 2MB, please compress</span>`
+                       : `<span style="color:#38a169;">${formatBytes(file.size)} — within limit</span>`;
+  comp.style.display = big ? 'inline-block' : 'none'; comp.disabled = false; comp.textContent = 'Compress Image';
+  // Warn when the shape is far from a wide banner (the app crops to about 4:1)
+  const im = new Image();
+  im.onload = () => {
+    const r = im.naturalWidth / im.naturalHeight, warn = document.getElementById(p + 'Warn');
+    warn.style.display = (r < 2.5 || r > 6) ? 'block' : 'none';
+    warn.textContent = `This picture is ${im.naturalWidth}×${im.naturalHeight}. Banners are wide (about 4:1), so parts may be cut off.`;
+  };
+  im.src = url;
+}
+async function bannerCompress(p){
+  const b = _banner[p], btn = document.getElementById(p + 'Compress');
+  if(!b.file) return;
+  btn.disabled = true; btn.textContent = 'Compressing…';
+  try {
+    b.blob = await _compressImageToBlob(b.file, MAX_COVER_SIZE);
+    _bannerShow(p, URL.createObjectURL(b.blob));
+    document.getElementById(p + 'Size').innerHTML = `<span style="color:#38a169;">Compressed: ${formatBytes(b.file.size)} → ${formatBytes(b.blob.size)}</span>`;
+    btn.style.display = 'none';
+  } catch(e){ btn.disabled = false; btn.textContent = 'Compress Image'; showToast('Compression failed. Please try a different image.'); }
+}
+function bannerRemove(p){
+  const had = _banner[p].existing;
+  _bannerReset(p);
+  if(had){ _banner[p].existing = had; _banner[p].remove = true; }
+}
+// The file to upload, null when none was chosen, false when it's too big
+function bannerUploadFile(p){
+  const b = _banner[p];
+  if(!b.file) return null;
+  if(!b.blob && b.file.size > MAX_COVER_SIZE){ showToast('The banner is over 2MB. Please use the Compress Image button.'); return false; }
+  return b.blob ? new File([b.blob], b.file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : b.file;
+}
+let _bannerSlug = '';
+async function openBannerModal(slug, title){
+  _bannerSlug = slug;
+  _bannerReset('mb');
+  document.getElementById('bannerModalTitle').textContent = title;
+  document.getElementById('bannerModal').classList.add('show');
+  try {
+    const r = await fetch(`/api/stories/${slug}/`, { headers: _editorHeaders() });
+    const d = r.ok ? await r.json() : null;
+    if(d && d.banner_image && _bannerSlug === slug && !_banner.mb.file){
+      _banner.mb.existing = d.banner_image;
+      _bannerShow('mb', d.banner_image);
+    }
+  } catch(e){}
+}
+function closeBannerModal(){ document.getElementById('bannerModal').classList.remove('show'); }
+async function saveBannerModal(){
+  const f = bannerUploadFile('mb');
+  if(f === false) return;
+  if(!f && !_banner.mb.remove){ showToast('Choose a banner picture first.'); return; }
+  const fd = new FormData();
+  if(f) fd.append('banner_image', f); else fd.append('remove_banner', '1');
+  const btn = document.getElementById('mbSave');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const token = document.querySelector('meta[name="nux-token"]')?.content || '';
+    // No Content-Type: the browser sets the multipart boundary itself
+    const r = await fetch(`/api/stories/${_bannerSlug}/`, { method: 'PATCH', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: fd });
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok) throw d;
+    showToast(f ? 'Promotion banner saved' : 'Promotion banner removed');
+    closeBannerModal();
+    if(document.getElementById('page-promotions')?.classList.contains('active')) loadPromotions();
+    loadBannerAsksHome();
+  } catch(e){
+    showToast((e && (e.banner_image?.[0] || e.detail)) || 'Could not save the banner.');
+  }
+  btn.disabled = false; btn.textContent = 'Save banner';
+}
+// Books put forward for promotion without a banner: offer (optionally) to add one
+function _bannerAskHtml(asks){
+  let hidden = [];
+  try { hidden = JSON.parse(localStorage.getItem('nux_banner_asks_hidden') || '[]'); } catch(e){}
+  return asks.filter(b => !hidden.includes(b.slug)).map(b => `
+    <div style="display:flex;gap:12px;align-items:center;margin:0 0 12px;padding:12px 14px;border-radius:12px;border:1px solid hsl(14 62% 42% / .35);background:hsl(14 62% 42% / .07);">
+      ${b.cover_image ? `<img src="${_pEsc(b.cover_image)}" alt="" style="width:36px;height:50px;object-fit:cover;border-radius:4px;flex-shrink:0;">` : ''}
+      <div style="flex:1;min-width:0;font-size:13px;line-height:1.45;">
+        <b>"${_pEsc(b.title)}" is up for promotion</b><br>
+        <span style="color:var(--muted-fg);">Add a wide promotion banner (optional) — otherwise we'll use your cover.</span>
+      </div>
+      <button class="btn btn-primary btn-sm" data-slug="${_pEsc(b.slug)}" data-title="${_pEsc(b.title)}" onclick="openBannerModal(this.dataset.slug, this.dataset.title)">Add banner</button>
+      <button class="btn btn-ghost btn-sm" data-slug="${_pEsc(b.slug)}" onclick="hideBannerAsk(this.dataset.slug)">Not now</button>
+    </div>`).join('');
+}
+function renderBannerAsks(asks){
+  window._bannerAsks = asks;
+  const el = document.getElementById('bannerAsks');
+  if(el) el.innerHTML = _bannerAskHtml(asks);
+}
+function hideBannerAsk(slug){
+  try {
+    const hidden = JSON.parse(localStorage.getItem('nux_banner_asks_hidden') || '[]');
+    localStorage.setItem('nux_banner_asks_hidden', JSON.stringify([...new Set([...hidden, slug])]));
+  } catch(e){}
+  renderBannerAsks(window._bannerAsks || []);
+  loadBannerAsksHome();
+}
+async function loadBannerAsksHome(){
+  const el = document.getElementById('bannerAsksHome');
+  if(!el) return;
+  try {
+    const r = await fetch('/api/stories/my-promotions/', { headers: _editorHeaders() });
+    if(!r.ok) return;
+    const d = await r.json();
+    window._bannerAsks = d.banner_asks || [];
+    el.innerHTML = _bannerAskHtml(window._bannerAsks);
+  } catch(e){}
+}
+document.addEventListener('DOMContentLoaded', loadBannerAsksHome);
+
 function _compressImageToBlob(file, maxSize){
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -3601,6 +3795,9 @@ if(coverFile){
     : coverFile;
   fd.append('cover_image', fileToUpload);
 }
+const bannerFile = bannerUploadFile('cb');
+if(bannerFile === false){ if(btn){ btn.disabled = false; btn.textContent = 'Create Story'; } return; }
+if(bannerFile) fd.append('banner_image', bannerFile);
 
 fetch('/api/stories/', {
   method: 'POST',

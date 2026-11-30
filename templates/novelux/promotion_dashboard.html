@@ -540,22 +540,105 @@ async function banDelete(id) {
 }
 async function banEdit(id, body) { try { await API.patch(`/editorial/ce/promo-center/banners/${id}/`, body); toast('Saved'); loadBanners(); } catch (e) { toast(e.detail || 'Failed'); } }
 async function libToggle(id, on) { try { const r = await API.post(`/editorial/ce/promo-center/library/${id}/`, { on }); toast(r.detail); loadBanners(); } catch (e) { toast(e.detail || 'Failed'); } }
-let BB = null;
+let BB = null, BMODE = 'cover', CROP = null;
+// The home banner in the app is about 1200 × 325
+const BANNER_RATIO = 1200 / 325;
 function bannerForm() {
-  BB = null;
+  BB = null; BMODE = 'cover'; CROP = null;
   openModal(`<h3 style="margin-bottom:10px;">New home banner</h3>
-    <label class="lbl">Book</label><div id="bBk" class="sm muted">None — choose one, or upload your own picture below</div><input type="text" id="bQ" placeholder="Search a book…" oninput="miniSearch('bQ','bR',b=>{BB=b;document.getElementById('bBk').innerHTML=(b.cover?'<img src=&quot;'+E(b.cover)+'&quot; style=&quot;width:40px;height:54px;object-fit:cover;border-radius:4px;vertical-align:middle;margin-right:8px;&quot;>':'')+'<b>'+E(b.title)+'</b>';if(!document.getElementById('bT').value)document.getElementById('bT').value=b.title;})"><div id="bR"></div>
+    <label class="lbl">Book</label><div id="bBk" class="sm muted">None — choose one, or upload your own picture below</div><input type="text" id="bQ" placeholder="Search a book…" oninput="miniSearch('bQ','bR',banPickBook)"><div id="bR"></div>
     <label class="lbl">Title</label><input type="text" id="bT" placeholder="e.g. Werewolf Week (the book's title if left empty)">
-    <label class="lbl">Picture (optional — the book's cover is used if you skip this; wide pictures about 1200×500 look best)</label><input type="file" id="bI" accept="image/*">
+    <label class="lbl">Banner picture</label>
+    <div id="bPicWrap"></div>
     <div class="row"><div style="flex:1;"><label class="lbl">Starts</label><input type="datetime-local" id="bS" value="${localNow(5)}"></div><div style="flex:1;"><label class="lbl">For</label><select id="bD"><option value="3">3 days</option><option value="7" selected>1 week</option><option value="14">2 weeks</option><option value="30">30 days</option><option value="">Until removed</option></select></div></div>
     <div class="row" style="margin-top:14px;justify-content:flex-end;"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn p" onclick="saveBanner()">Add banner</button></div>`);
+  banPicRender();
+}
+function banPickBook(b) {
+  BB = b;
+  document.getElementById('bBk').innerHTML = (b.cover ? '<img src="' + E(b.cover) + '" style="width:40px;height:54px;object-fit:cover;border-radius:4px;vertical-align:middle;margin-right:8px;">' : '') + '<b>' + E(b.title) + '</b>'
+    + (b.banner ? ' <span class="bdg active" style="margin-left:6px;">has the author\'s banner</span>' : ' <span class="sm muted" style="margin-left:6px;">no banner from the author</span>');
+  if (!document.getElementById('bT').value) document.getElementById('bT').value = b.title;
+  BMODE = b.banner ? 'book' : (b.cover ? 'crop' : 'upload');
+  banPicRender();
+}
+// Choose where the banner picture comes from
+function banPicRender() {
+  const opts = [];
+  if (BB && BB.banner) opts.push(['book', "Author's banner"]);
+  if (BB && BB.cover) opts.push(['crop', 'Crop the cover'], ['cover', 'Cover as it is']);
+  opts.push(['upload', 'Upload a picture']);
+  if (!opts.some(o => o[0] === BMODE)) BMODE = opts[0][0];
+  const radios = `<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px;">${opts.map(([k, l]) =>
+    `<button type="button" class="btn sm ${BMODE === k ? 'p' : ''}" onclick="BMODE='${k}';banPicRender()">${l}</button>`).join('')}</div>`;
+  let body = '';
+  if (BMODE === 'book') body = `<img src="${E(BB.banner)}" style="width:100%;aspect-ratio:${BANNER_RATIO};object-fit:cover;border-radius:8px;display:block;">`;
+  if (BMODE === 'cover') body = `<div class="sm muted">The app fills the banner with the cover and cuts off its top and bottom (as before). Use "Crop the cover" to choose which part shows.</div>`;
+  if (BMODE === 'upload') body = `<input type="file" id="bI" accept="image/*"><div class="sm muted" style="margin-top:4px;">Wide picture, about 1200 × 325 px, up to 8 MB.</div>`;
+  if (BMODE === 'crop') body = `<div id="cropFrame" style="position:relative;width:100%;aspect-ratio:${BANNER_RATIO};overflow:hidden;border-radius:8px;background:#111;cursor:grab;touch-action:none;">
+      <img id="cropImg" src="${E(BB.cover)}" draggable="false" style="position:absolute;left:0;top:0;transform-origin:0 0;user-select:none;max-width:none;"></div>
+    <div class="row" style="gap:8px;margin-top:6px;align-items:center;"><span class="sm muted">Drag to move</span><span class="sm muted" style="margin-left:auto;">Zoom</span>
+      <input type="range" id="cropZoom" min="1" max="3" step="0.01" value="1" style="width:140px;"></div>`;
+  const save = (BB && (BMODE === 'crop' || BMODE === 'upload'))
+    ? `<label class="sm" style="display:flex;gap:6px;align-items:center;margin-top:8px;"><input type="checkbox" id="bSaveBook" ${BB.banner ? '' : 'checked'}>
+        Also save it on the book as its promotion banner${BB.banner ? ' (replaces the author\'s)' : ''} — the author will see it</label>` : '';
+  document.getElementById('bPicWrap').innerHTML = radios + body + save;
+  if (BMODE === 'crop') cropInit();
+}
+// Crop tool: the cover covers the frame; drag to pan, slider to zoom
+function cropInit() {
+  const frame = document.getElementById('cropFrame'), img = document.getElementById('cropImg'), zoom = document.getElementById('cropZoom');
+  CROP = { x: 0, y: 0, s: 1, base: 1, iw: 0, ih: 0 };
+  const fw = () => frame.clientWidth, fh = () => frame.clientHeight;
+  const clamp = () => {
+    const w = CROP.iw * CROP.s, h = CROP.ih * CROP.s;
+    CROP.x = Math.min(0, Math.max(fw() - w, CROP.x));
+    CROP.y = Math.min(0, Math.max(fh() - h, CROP.y));
+    img.style.transform = `translate(${CROP.x}px, ${CROP.y}px) scale(${CROP.s})`;
+  };
+  const ready = () => {
+    CROP.iw = img.naturalWidth; CROP.ih = img.naturalHeight;
+    CROP.base = Math.max(fw() / CROP.iw, fh() / CROP.ih); CROP.s = CROP.base;
+    // Start on the upper-middle of the cover, where titles and faces usually are
+    CROP.x = (fw() - CROP.iw * CROP.s) / 2; CROP.y = -(CROP.ih * CROP.s - fh()) * 0.3;
+    clamp();
+  };
+  if (img.complete && img.naturalWidth) ready(); else img.onload = ready;
+  let drag = null;
+  frame.onpointerdown = e => { drag = { x: e.clientX - CROP.x, y: e.clientY - CROP.y }; frame.setPointerCapture(e.pointerId); frame.style.cursor = 'grabbing'; };
+  frame.onpointermove = e => { if (!drag) return; CROP.x = e.clientX - drag.x; CROP.y = e.clientY - drag.y; clamp(); };
+  frame.onpointerup = frame.onpointercancel = () => { drag = null; frame.style.cursor = 'grab'; };
+  zoom.oninput = () => {
+    // Zoom around the frame's centre
+    const cx = fw() / 2, cy = fh() / 2, ns = CROP.base * parseFloat(zoom.value);
+    CROP.x = cx - (cx - CROP.x) * ns / CROP.s; CROP.y = cy - (cy - CROP.y) * ns / CROP.s; CROP.s = ns; clamp();
+  };
+}
+// The chosen part of the cover, as fractions (the server cuts it out)
+function cropFractions() {
+  if (!CROP || !CROP.iw) return null;
+  const f = document.getElementById('cropFrame'), w = CROP.iw * CROP.s, h = CROP.ih * CROP.s;
+  return [-CROP.x / w, -CROP.y / h, f.clientWidth / w, f.clientHeight / h].map(v => Math.max(0, Math.min(1, v)).toFixed(4)).join(',');
 }
 async function saveBanner() {
   const btn = event && event.target; if (btn) { if (btn.disabled) return; btn.disabled = true; btn.textContent = 'Adding…'; }
+  const fail = m => { toast(m); if (btn) { btn.disabled = false; btn.textContent = 'Add banner'; } };
   const fd = new FormData(); fd.append('title', $('#bT').value); if (BB) fd.append('slug', BB.slug);
-  if ($('#bI').files[0]) fd.append('image', $('#bI').files[0]); fd.append('starts_at', iso($('#bS').value)); if ($('#bD').value) fd.append('days', $('#bD').value);
-  try { const r = await API.post('/editorial/ce/promo-center/banners/', fd); closeModal(); toast(r.detail); loadBanners(); }
-  catch (e) { toast(e.detail || 'Failed'); if (btn) { btn.disabled = false; btn.textContent = 'Add banner'; } }
+  fd.append('starts_at', iso($('#bS').value)); if ($('#bD').value) fd.append('days', $('#bD').value);
+  const toBook = BB && document.getElementById('bSaveBook')?.checked;
+  let pic = null;                                   // {image} or {crop}
+  if (BMODE === 'upload') { const f = $('#bI') && $('#bI').files[0]; if (!f && !BB) return fail('Choose a picture, or a book.'); if (f) pic = { image: f }; }
+  if (BMODE === 'crop') { const c = cropFractions(); if (!c) return fail('The cover is still loading — try again.'); pic = { crop: c }; }
+  try {
+    if (pic && toBook) {
+      // Saved on the book: this banner (and future ones) use it from there
+      const bf = new FormData(); Object.entries(pic).forEach(([k, v]) => bf.append(k, v));
+      await API.post(`/editorial/ce/promo-center/books/${BB.slug}/banner/`, bf);
+    } else if (pic) {
+      Object.entries(pic).forEach(([k, v]) => fd.append(k, v));
+    }
+    const r = await API.post('/editorial/ce/promo-center/banners/', fd); closeModal(); toast(r.detail); loadBanners();
+  } catch (e) { fail(e.detail || 'Failed'); }
 }
 
 // ── History ──

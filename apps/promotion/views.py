@@ -39,6 +39,10 @@ def _book(request, s, full=False):
     d = {'id': s.pk, 'slug': s.slug, 'title': s.title, 'author': s.author.username if s.author_id else '',
          'cover': _cover(request, s), 'genre': s.genre.name if s.genre_id else '', 'status': s.status,
          'views': s.total_views, 'rating': float(s.average_rating or 0), 'chapters': s.total_chapters}
+    try:    # the author's (or team's) promotion banner, if any
+        d['banner'] = request.build_absolute_uri(s.banner_image.url) if s.banner_image else None
+    except Exception:
+        d['banner'] = None
     if full:
         d.update(description=(s.description or '')[:1500], synopsis=getattr(s, 'synopsis', '') or '',
                  contract_status=s.contract_status, likes=s.total_likes, comments=s.total_comments,

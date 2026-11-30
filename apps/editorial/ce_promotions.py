@@ -63,13 +63,51 @@ def _cover(request, story):
         return None
 
 
+def _banner(request, story):
+    try:
+        return request.build_absolute_uri(story.banner_image.url) if story.banner_image else None
+    except Exception:
+        return None
+
+
 def _book(request, s):
     return {'id': s.pk, 'slug': s.slug, 'title': s.title, 'author': s.author.username if s.author_id else '',
-            'cover': _cover(request, s), 'views': s.total_views, 'rating': float(s.average_rating or 0)}
+            'cover': _cover(request, s), 'banner': _banner(request, s),
+            'views': s.total_views, 'rating': float(s.average_rating or 0)}
 
 
 def _iso(dt):
     return dt.isoformat() if dt else None
+
+
+BANNER_SIZE = (1200, 325)   # the app's home banner is about 3.7:1
+
+
+def _crop_cover(story, crop):
+    """A banner picture cut from the book's cover. `crop` is "left,top,width,
+    height" as fractions of the cover (from the dashboard's crop tool).
+    Done here rather than in the browser, which can't export S3 images."""
+    import io
+    from django.core.files.base import ContentFile
+    from PIL import Image
+    try:
+        l, t, w, h = (float(v) for v in str(crop).split(','))
+    except (TypeError, ValueError):
+        raise ValueError('Choose the part of the cover to use.')
+    if not story or not story.cover_image:
+        raise ValueError('This book has no cover to crop.')
+    if not (0 <= l < 1 and 0 <= t < 1 and 0 < w <= 1.001 and 0 < h <= 1.001):
+        raise ValueError('Choose the part of the cover to use.')
+    with story.cover_image.open('rb') as f:
+        im = Image.open(f)
+        im.load()
+    im = im.convert('RGB')
+    W, H = im.size
+    box = (round(l * W), round(t * H), min(W, round((l + w) * W)), min(H, round((t + h) * H)))
+    out = im.crop(box).resize(BANNER_SIZE, Image.LANCZOS)
+    buf = io.BytesIO()
+    out.save(buf, 'JPEG', quality=86, optimize=True)
+    return ContentFile(buf.getvalue(), name=f'{story.slug}-banner.jpg')
 
 
 # ── Overview + placements ─────────────────────────────────────────────────────
@@ -274,7 +312,12 @@ def add_banner(request):
     img = request.FILES.get('image')
     if img and (img.size > 8 * 1024 * 1024 or not (img.content_type or '').startswith('image/')):
         return Response({'detail': 'Upload a picture up to 8 MB.'}, status=400)
-    if not img and not (story and story.cover_image):
+    if not img and request.data.get('crop'):
+        try:
+            img = _crop_cover(story, request.data['crop'])
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=400)
+    if not img and not (story and (story.banner_image or story.cover_image)):
         return Response({'detail': 'Upload a picture, or choose a book that has a cover.'}, status=400)
     # A double click must not add the same banner twice
     from datetime import timedelta as _td
@@ -311,6 +354,32 @@ def banner_detail(request, pk):
         b.image = request.FILES['image']
     b.save()
     return Response({'detail': 'Updated.'})
+
+
+@api_view(['POST', 'DELETE'])
+@permission_classes([IsCEOrPromo])
+@parser_classes([MultiPartParser, FormParser])
+def book_banner(request, slug):
+    """POST …/books/<slug>/banner/ (multipart image, or crop="l,t,w,h" of the
+    cover) — save a promotion banner on the book for its author; DELETE removes it.
+    Home banners without their own picture use it."""
+    from apps.stories.models import Story
+    s = get_object_or_404(Story, slug=slug)
+    if request.method == 'DELETE':
+        s.banner_image = None
+        s.save(update_fields=['banner_image'])
+        return Response({'detail': 'Banner removed from the book.', 'banner': None})
+    img = request.FILES.get('image')
+    if img is None and request.data.get('crop'):
+        try:
+            img = _crop_cover(s, request.data['crop'])
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=400)
+    elif not img or img.size > 4 * 1024 * 1024 or not (img.content_type or '').startswith('image/'):
+        return Response({'detail': 'Upload a picture up to 4 MB.'}, status=400)
+    s.banner_image = img
+    s.save(update_fields=['banner_image'])
+    return Response({'detail': f'Banner saved on "{s.title}".', 'banner': _banner(request, s)})
 
 
 # ── Library carousel ──────────────────────────────────────────────────────────

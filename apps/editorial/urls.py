@@ -137,6 +137,7 @@ urlpatterns = [
     path('ce/promo-center/overview/',            ce_promotions.overview),
     path('ce/promo-center/placements/',          ce_promotions.placements),
     path('ce/promo-center/books/',               ce_promotions.books),
+    path('ce/promo-center/books/<slug:slug>/banner/', ce_promotions.book_banner),
     path('ce/promo-center/insights/<slug:slug>/', ce_promotions.book_insights),
     path('ce/promo-center/slots/',               ce_promotions.add_slot),
     path('ce/promo-center/slots/<int:pk>/',      ce_promotions.slot_detail),

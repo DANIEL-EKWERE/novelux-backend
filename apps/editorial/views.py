@@ -4033,6 +4033,7 @@ def se_promotion_requests(request):
         section=section,
         message=message,
     )
+    _ask_author_for_banner(story)
     return Response({
         'ok':          True,
         'id':          req.id,
@@ -4041,6 +4042,29 @@ def se_promotion_requests(request):
         'section':     req.section,
         'status':      req.status,
     }, status=201)
+
+
+def _ask_author_for_banner(story):
+    """A book without a promotion banner was put forward for promotion: ask
+    the author (optionally) for one. Once per book every two weeks."""
+    if story.banner_image:
+        return
+    from datetime import timedelta as _td
+    from django.utils import timezone as _tz
+    from apps.notifications.models import Notification
+    from apps.notifications.services import create_notification
+    if Notification.objects.filter(recipient=story.author, data__kind='banner_ask', data__slug=story.slug,
+                                   created_at__gte=_tz.now() - _td(days=14)).exists():
+        return
+    try:
+        create_notification(
+            story.author, Notification.TYPE_SYSTEM,
+            f'"{story.title}" is up for promotion',
+            'Your editor has put your book forward for promotion. If you like, add a wide promotion banner '
+            '(about 1200×325) from your author dashboard — it\'s optional; we\'ll use your cover otherwise.',
+            data={'kind': 'banner_ask', 'slug': story.slug, 'screen': 'my_books'})
+    except Exception:
+        pass
 
 
 @api_view(['PATCH'])

@@ -2024,6 +2024,7 @@ def my_promotions(request):
         return {
             'title': s.title, 'slug': s.slug,
             'cover_image': request.build_absolute_uri(s.cover_image.url) if s.cover_image else None,
+            'has_banner': bool(s.banner_image),
         }
 
     def window_stats(story_id, start, end):
@@ -2129,6 +2130,12 @@ def my_promotions(request):
         'reviewed_at': r.reviewed_at.isoformat() if r.reviewed_at else None,
     } for r in SEPromotionRequest.objects.filter(story_id__in=by_id).order_by('-created_at')[:20]]
 
+    # Books put forward for promotion without a promotion banner: the
+    # dashboard offers (optionally) to add one
+    asked = (SEPromotionRequest.objects.filter(story_id__in=by_id, status__in=['pending', 'approved'])
+             .order_by().values_list('story_id', flat=True).distinct())
+    banner_asks = [story_info(by_id[i]) for i in asked if not by_id[i].banner_image]
+
     return Response({
         'summary': {
             'live':       sum(1 for p in promos if p['state'] == 'live'),
@@ -2139,4 +2146,5 @@ def my_promotions(request):
         'promotions': promos,
         'highlights': highlights,
         'requests':   requests_,
+        'banner_asks': banner_asks,
     })

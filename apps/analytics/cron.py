@@ -36,6 +36,7 @@ JOBS = [
     ('social_insights',          'apps.social.tasks.sync_social_insights',      3600),
     ('continue_reading',         'apps.notifications.tasks.send_continue_reading_reminders', 300),
     ('engagement_pushes',        'apps.notifications.tasks.send_engagement_pushes', 900),
+    ('promo_pushes',             'apps.promos.pushes.send_due',                 60),
 ]
 
 GRACE = timedelta(minutes=5)  # an hourly call that's a little early still counts

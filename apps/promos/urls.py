@@ -8,4 +8,7 @@ urlpatterns = [
     path('manage/',                  views.manage),
     path('manage/books/',            views.books),
     path('manage/<int:pk>/',         views.manage_detail),
+    path('manage/pushes/',           views.pushes),
+    path('manage/pushes/reach/',     views.push_reach),
+    path('manage/pushes/<int:pk>/',  views.push_detail),
 ]

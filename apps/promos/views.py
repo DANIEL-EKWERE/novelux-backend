@@ -1,4 +1,4 @@
-"""/api/promos/… — book promotions shown when the app opens."""
+"""/api/promos/… — promotions shown when the app opens (a book, or a web page)."""
 from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -8,7 +8,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 
-from .models import InAppPromo, PromoView
+from .models import InAppPromo, PromoPush, PromoView
 
 MAX_IMAGE_MB = 8
 
@@ -45,9 +45,13 @@ def _story(request, s):
 
 
 def _public(request, p):
+    # Older app versions need a `story` and skip promotions without one, so
+    # web-link promotions only reach app versions that understand them.
     return {'id': p.id, 'kind': p.kind, 'image': _abs(request, p.image), 'tagline': p.tagline,
-            'button_text': p.button_text or 'View more', 'skip_seconds': p.skip_seconds,
-            'story': _story(request, p.story)}
+            'button_text': p.button_text or 'View more', 'show_button': p.show_button,
+            'skip_seconds': p.skip_seconds, 'link_type': p.link_type,
+            'link_url': p.link_url if p.link_type == InAppPromo.LINK_WEB else '',
+            'story': _story(request, p.story) if p.story_id else None}
 
 
 def _manage(request, p):
@@ -76,7 +80,7 @@ def next_promo(request):
           .select_related('story__author').order_by('-priority', 'starts_at', 'id'))
     live = [p for p in qs[:30]
             if not (p.kind == InAppPromo.KIND_SPLASH and not p.image)       # full screen needs its poster
-            and not explicit_blocked(p.story, request.user, request)]
+            and not (p.story_id and explicit_blocked(p.story, request.user, request))]
     if not live:
         return Response({'promo': None})
     ids = [p.id for p in live]
@@ -119,11 +123,19 @@ def promo_event(request, pk, event):
 def _apply(p, data, files):
     """Copy form fields onto a promotion. Returns an error message or None."""
     from apps.stories.models import Story
-    if 'story_id' in data:
+    if 'link_type' in data:
+        if data['link_type'] not in (InAppPromo.LINK_BOOK, InAppPromo.LINK_WEB):
+            return 'Choose what a tap opens: a book or a web page.'
+        p.link_type = data['link_type']
+    if data.get('story_id'):
         story = Story.objects.filter(pk=data.get('story_id')).first()
         if not story:
             return 'Choose a book to promote.'
         p.story = story
+    if 'link_url' in data:
+        p.link_url = str(data.get('link_url') or '').strip()[:500]
+    if 'show_button' in data:
+        p.show_button = str(data['show_button']).lower() in ('1', 'true', 'on', 'yes')
     if 'kind' in data:
         if data['kind'] not in (InAppPromo.KIND_SPLASH, InAppPromo.KIND_POPUP):
             return 'Unknown promotion style.'
@@ -168,6 +180,14 @@ def _apply(p, data, files):
         return 'The end must be after the start.'
     if p.kind == InAppPromo.KIND_SPLASH and not p.image:
         return 'A full-screen promotion needs a poster image.'
+    if p.link_type == InAppPromo.LINK_WEB:
+        if not p.link_url.lower().startswith(('https://', 'http://')):
+            return 'Enter the web page address, starting with https://'
+        if not p.image:
+            return 'A web-page promotion needs a picture (there is no book cover to show).'
+        p.story = None
+    elif not p.story_id:
+        return 'Choose a book to promote.'
     return None
 
 
@@ -188,8 +208,6 @@ def manage(request):
         return Response({'results': [_manage(request, p) for p in qs[:200]],
                          'me': {'can_edit_all': request.user.is_superuser or request.user.role in ('admin', 'ce')}})
     p = InAppPromo(created_by=request.user)
-    if not request.data.get('story_id'):
-        return Response({'detail': 'Choose a book to promote.'}, status=400)
     err = _apply(p, request.data, request.FILES)
     if err:
         return Response({'detail': err}, status=400)
@@ -224,3 +242,91 @@ def books(request):
     if q:
         qs = qs.filter(Q(title__icontains=q) | Q(author__username__icontains=q))
     return Response([{**_story(request, s), 'synopsis': (s.description or '')[:200]} for s in qs[:12]])
+
+
+# ── Push notifications (/promotions/ — "Push notifications") ─────────────────
+
+def _push(request, p):
+    return {'id': p.id, 'title': p.title, 'body': p.body, 'image': _abs(request, p.image),
+            'link_type': p.link_type, 'link_url': p.link_url,
+            'story': _story(request, p.story) if p.story_id else None,
+            'audience': p.audience, 'audience_label': p.get_audience_display(),
+            'send_at': p.send_at.isoformat(), 'status': p.status, 'recipients': p.recipients,
+            'delivered': p.delivered, 'failed': p.failed,
+            'sent_at': p.sent_at.isoformat() if p.sent_at else None,
+            'created_by': p.created_by.username if p.created_by_id else None,
+            'can_cancel': p.status == PromoPush.ST_SCHEDULED and can_edit(request.user, p)}
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([CanManage])
+@parser_classes([MultiPartParser, FormParser, JSONParser])
+def pushes(request):
+    """GET: sent and scheduled pushes. POST: send one now, or at `send_at`."""
+    from apps.stories.models import Story
+    from .pushes import send_in_background
+    if request.method == 'GET':
+        qs = PromoPush.objects.select_related('story__author', 'created_by')[:100]
+        return Response({'results': [_push(request, p) for p in qs]})
+    d = request.data
+    p = PromoPush(created_by=request.user, title=str(d.get('title') or '').strip()[:100],
+                  body=str(d.get('body') or '').strip()[:240], link_type=d.get('link_type') or 'book',
+                  audience=d.get('audience') or PromoPush.AUD_ALL)
+    if not p.title or not p.body:
+        return Response({'detail': 'Write a title and a message.'}, status=400)
+    if p.link_type not in (InAppPromo.LINK_BOOK, InAppPromo.LINK_WEB):
+        return Response({'detail': 'Choose what a tap opens: a book or a web page.'}, status=400)
+    if p.audience not in dict(PromoPush.AUDIENCES):
+        return Response({'detail': 'Choose who gets it.'}, status=400)
+    if d.get('story_id'):
+        p.story = Story.objects.filter(pk=d.get('story_id')).first()
+    if p.link_type == InAppPromo.LINK_WEB:
+        p.link_url = str(d.get('link_url') or '').strip()[:500]
+        if not p.link_url.lower().startswith(('https://', 'http://')):
+            return Response({'detail': 'Enter the web page address, starting with https://'}, status=400)
+        if p.audience == PromoPush.AUD_SAVED:
+            return Response({'detail': '"Readers who saved the book" needs a book link.'}, status=400)
+        p.story = None
+    elif not p.story:
+        return Response({'detail': 'Choose a book.'}, status=400)
+    img = request.FILES.get('image')
+    if img:
+        if img.size > MAX_IMAGE_MB * 1024 * 1024:
+            return Response({'detail': f'The image is over {MAX_IMAGE_MB} MB.'}, status=400)
+        if not (img.content_type or '').startswith('image/'):
+            return Response({'detail': 'Upload a picture (JPG, PNG or WebP).'}, status=400)
+        p.image = img
+    when = d.get('send_at')
+    if when:
+        dt = parse_datetime(when)
+        if not dt:
+            return Response({'detail': 'Use a valid date and time.'}, status=400)
+        p.send_at = timezone.make_aware(dt) if timezone.is_naive(dt) else dt
+    p.save()
+    if p.send_at <= timezone.now():
+        send_in_background(p.pk)
+        p.refresh_from_db()
+    return Response(_push(request, p), status=201)
+
+
+@api_view(['DELETE'])
+@permission_classes([CanManage])
+def push_detail(request, pk):
+    """Cancel a scheduled push."""
+    p = get_object_or_404(PromoPush, pk=pk)
+    if not can_edit(request.user, p):
+        return Response({'detail': 'Only admins, chief editors or its creator can cancel this.'}, status=403)
+    if p.status != PromoPush.ST_SCHEDULED:
+        return Response({'detail': 'This push has already gone out.'}, status=400)
+    p.delete()
+    return Response(status=204)
+
+
+@api_view(['GET'])
+@permission_classes([CanManage])
+def push_reach(request):
+    """How many devices a push would go to: ?audience=all&story_id=5"""
+    from .pushes import tokens_for
+    p = PromoPush(audience=request.query_params.get('audience') or PromoPush.AUD_ALL,
+                  story_id=request.query_params.get('story_id') or None)
+    return Response({'devices': len(tokens_for(p))})

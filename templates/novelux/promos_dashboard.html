@@ -30,7 +30,7 @@ a{color:inherit;text-decoration:none;}
 .card h3{font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;}
 .card h3 .sub{margin-left:auto;font-weight:400;font-size:12px;color:var(--muted-fg);}
 label.lbl{display:block;font-size:12px;color:var(--muted-fg);margin:12px 0 6px;}
-input[type=text],input[type=number],input[type=datetime-local],select,textarea{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--bg);}
+input[type=text],input[type=url],input[type=number],input[type=datetime-local],select,textarea{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--bg);}
 textarea{min-height:64px;resize:vertical;line-height:1.5;}
 .btn{padding:9px 14px;border-radius:9px;border:1px solid var(--border);background:var(--bg);font-weight:500;}
 .btn.p{background:var(--role);border-color:var(--role);color:#fff;}
@@ -62,11 +62,19 @@ textarea{min-height:64px;resize:vertical;line-height:1.5;}
 .splash .vm,.pop .vm{position:absolute;left:50%;transform:translateX(-50%);bottom:54px;padding:8px 26px;border-radius:22px;border:2px solid;border-image:linear-gradient(90deg,#e84393,#f39c12) 1;color:#fff;font-weight:600;font-size:12px;letter-spacing:.5px;background:rgba(0,0,0,.35);white-space:nowrap;}
 .splash .vm{border:2px solid #e84393;border-radius:22px;}
 .dim{position:absolute;inset:0;background:rgba(0,0,0,.55);}
-.pop{position:absolute;left:22px;right:22px;top:92px;height:310px;border-radius:14px;background:#5a3b2a center/cover no-repeat;overflow:hidden;}
-.pop .cv{position:absolute;left:50%;top:22px;transform:translateX(-50%);width:104px;height:140px;border-radius:6px;background:#333 center/cover;box-shadow:0 8px 20px rgba(0,0,0,.4);}
-.pop .tg{position:absolute;left:14px;right:14px;top:176px;color:#fff;text-align:center;font-weight:600;font-size:12.5px;line-height:1.35;text-shadow:0 1px 6px rgba(0,0,0,.7);}
-.pop .vm{bottom:18px;border:2px solid #d4a017;border-radius:22px;background:linear-gradient(180deg,#9b1c1c,#5c0e0e);}
-.closeX{position:absolute;left:50%;top:420px;transform:translateX(-50%);width:30px;height:30px;border-radius:50%;border:2px solid #fff;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;}
+.pop{position:absolute;left:22px;right:22px;top:50px;display:flex;flex-direction:column;align-items:center;}
+.pop .cv{width:155px;height:207px;border-radius:8px;background:center/cover no-repeat;box-shadow:0 8px 20px rgba(0,0,0,.45);}
+.pop .cv.art{background-size:contain;border-radius:0;box-shadow:none;}
+.pop .tg{margin-top:12px;color:#fff;text-align:center;font-weight:600;font-size:12.5px;line-height:1.35;text-shadow:0 1px 6px rgba(0,0,0,.7);}
+.pop .vm{position:static;transform:none;margin-top:12px;padding:8px 26px;border:2px solid #d4a017;border-radius:22px;color:#fff;font-weight:600;font-size:12px;white-space:nowrap;background:linear-gradient(180deg,#9b1c1c,#5c0e0e);}
+.pop .closeX{position:static;transform:none;margin-top:16px;}
+.closeX{width:30px;height:30px;border-radius:50%;border:2px solid #fff;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;}
+/* Push preview */
+.npv{background:#1e1e22;border-radius:16px;padding:12px 14px;color:#eee;font-size:12.5px;box-shadow:0 10px 30px rgba(0,0,0,.25);}
+.npv .hd{display:flex;align-items:center;gap:6px;color:#aaa;font-size:11px;margin-bottom:6px;}
+.npv .hd .lg{width:16px;height:16px;border-radius:4px;background:#C15F3C;color:#fff;font-size:10px;display:flex;align-items:center;justify-content:center;font-weight:700;}
+.npv b{display:block;font-size:13.5px;margin-bottom:2px;color:#fff;}
+.npv img{width:100%;max-height:180px;object-fit:cover;border-radius:10px;margin-top:10px;display:block;}
 /* List */
 .subtabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;}
 .subtabs button{border:1px solid var(--border);background:var(--bg);border-radius:20px;padding:5px 12px;font-size:12px;}
@@ -94,26 +102,39 @@ textarea{min-height:64px;resize:vertical;line-height:1.5;}
     <div class="card">
       <h3 id="formTitle">New promotion <span class="sub"><button class="btn sm" id="resetBtn" style="display:none">+ New instead</button></span></h3>
       <div class="kinds">
-        <div class="kind on" data-k="popup"><b>Pop-up card</b><span>A card over the home screen: artwork, the cover, a hook line and "View more".</span></div>
+        <div class="kind on" data-k="popup"><b>Pop-up card</b><span>Over the home screen: the book cover (or your own picture), an optional hook line and "View more".</span></div>
         <div class="kind" data-k="splash"><b>Full screen</b><span>A poster that fills the screen when the app opens, with a "Skip" countdown.</span></div>
       </div>
 
-      <label class="lbl">Book</label>
-      <div id="chosen"></div>
-      <input type="text" id="bookQ" placeholder="Search a book or author…">
-      <div id="bookRes" style="max-height:230px;overflow-y:auto;margin-top:4px;"></div>
+      <label class="lbl">A tap opens</label>
+      <div class="kinds" id="links">
+        <div class="kind on" data-l="book"><b>A book</b><span>The book's page in the app.</span></div>
+        <div class="kind" data-l="web"><b>A web page</b><span>Any page (rewards, special tasks…) in the in-app browser.</span></div>
+      </div>
+      <div id="bookWrap">
+        <label class="lbl">Book</label>
+        <div id="chosen"></div>
+        <input type="text" id="bookQ" placeholder="Search a book or author…">
+        <div id="bookRes" style="max-height:230px;overflow-y:auto;margin-top:4px;"></div>
+      </div>
+      <div id="urlWrap" style="display:none">
+        <label class="lbl">Web page address</label>
+        <input type="url" id="linkUrl" maxlength="500" placeholder="https://novelux.app/rewards">
+      </div>
 
-      <label class="lbl" id="imgLbl">Background artwork (optional — the cover is used otherwise)</label>
+      <label class="lbl" id="imgLbl">Picture to show instead of the book cover (optional — a PNG with a transparent background works; the button still opens the book)</label>
       <div class="drop" id="drop">Click to choose a picture (JPG, PNG or WebP, up to 8 MB)<input type="file" id="img" accept="image/*" style="display:none"></div>
       <div class="row sm" id="imgInfo" style="margin-top:6px;display:none"><span id="imgName" class="muted"></span><button class="btn sm" id="imgClear">Remove</button></div>
 
       <div id="popupOnly">
-        <label class="lbl">Hook line <span class="muted" id="tgCount">0/140</span></label>
+        <label class="lbl">Hook line (optional — leave empty for no text) <span class="muted" id="tgCount">0/140</span></label>
         <textarea id="tagline" maxlength="140" placeholder="Moon Goddess granted me the King as my mate, but my ex was killing me"></textarea>
       </div>
       <div class="row" style="gap:12px;">
-        <div style="flex:1;min-width:140px;"><label class="lbl">Button text</label><input type="text" id="btnText" maxlength="30" value="View more"></div>
-        <div style="flex:1;min-width:140px;" id="skipWrap"><label class="lbl">Countdown (seconds)</label><input type="number" id="skip" min="1" max="15" value="3"></div>
+        <div style="flex:1;min-width:140px;"><label class="lbl">Button text
+          <label class="sm" id="showBtnWrap" style="font-weight:400;margin-left:8px;"><input type="checkbox" id="showBtn" checked> show the button</label></label>
+          <input type="text" id="btnText" maxlength="30" value="View more"></div>
+        <div style="flex:1;min-width:140px;" id="skipWrap"><label class="lbl">Countdown (seconds)</label><input type="number" id="skip" min="1" max="15" value="6"></div>
       </div>
       <div class="row" style="gap:12px;">
         <div style="flex:1;min-width:180px;"><label class="lbl">Starts</label><input type="datetime-local" id="starts"></div>
@@ -141,6 +162,50 @@ textarea{min-height:64px;resize:vertical;line-height:1.5;}
     </div>
     <div id="list"><div class="empty">Loading…</div></div>
   </div>
+
+  <div class="grid" style="margin-top:16px;" id="push">
+    <div class="card">
+      <h3>Push notification <span class="sub">to readers' phones</span></h3>
+      <label class="lbl">A tap opens</label>
+      <div class="kinds">
+        <div class="kind on" data-pl="book"><b>A book</b><span>The book's page in the app.</span></div>
+        <div class="kind" data-pl="web"><b>A web page</b><span>Rewards, special tasks… in the in-app browser.</span></div>
+      </div>
+      <div id="pBookWrap">
+        <label class="lbl">Book</label>
+        <div id="pChosen"></div>
+        <input type="text" id="pBookQ" placeholder="Search a book or author…">
+        <div id="pBookRes" style="max-height:230px;overflow-y:auto;margin-top:4px;"></div>
+      </div>
+      <div id="pUrlWrap" style="display:none">
+        <label class="lbl">Web page address</label>
+        <input type="url" id="pUrl" maxlength="500" placeholder="https://novelux.app/rewards">
+      </div>
+      <label class="lbl">Title <span class="muted" id="pTCount">0/100</span></label>
+      <input type="text" id="pTitle" maxlength="100" placeholder="🔥 Everyone is reading this tonight">
+      <label class="lbl">Message <span class="muted" id="pBCount">0/240</span></label>
+      <textarea id="pBody" maxlength="240" placeholder="Moon Goddess granted me the King as my mate, but my ex was killing me…"></textarea>
+      <label class="lbl" id="pImgLbl">Big picture (optional — the book cover is used otherwise)</label>
+      <div class="drop" id="pDrop">Click to choose a picture (JPG, PNG or WebP, up to 8 MB; wide pictures look best)<input type="file" id="pImg" accept="image/*" style="display:none"></div>
+      <div class="row sm" id="pImgInfo" style="margin-top:6px;display:none"><span id="pImgName" class="muted"></span><button class="btn sm" id="pImgClear">Remove</button></div>
+      <div class="row" style="gap:12px;">
+        <div style="flex:1;min-width:180px;"><label class="lbl">Who gets it</label>
+          <select id="pAud"><option value="all">Everyone with the app</option><option value="android">Android only</option>
+            <option value="ios">iPhone only</option><option value="saved">Readers who saved the book</option></select>
+          <div class="sm muted" id="pReach" style="margin-top:4px;"></div></div>
+        <div style="flex:1;min-width:180px;"><label class="lbl">Send at (leave empty to send now)</label><input type="datetime-local" id="pWhen"></div>
+      </div>
+      <div class="err" id="pErr" style="display:none"></div>
+      <div class="row" style="margin-top:14px;"><button class="btn p" id="pSend">Send now</button><span class="sm muted" id="pSending"></span></div>
+      <div class="note">Pushes reach phones with notifications turned on. Use them sparingly — too many and readers switch them off. A scheduled push goes out on the next scheduled-jobs run after its time.</div>
+    </div>
+    <div class="card">
+      <h3>Preview <span class="sub">roughly how it shows on a phone</span></h3>
+      <div class="npv" id="pPrev"></div>
+      <h3 style="margin-top:22px;">Sent &amp; scheduled</h3>
+      <div id="pList"><div class="empty">Loading…</div></div>
+    </div>
+  </div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -167,17 +232,24 @@ const _d = iso => iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric'
 const toast = m => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 3200); };
 const localInput = iso => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 
-let kind = 'popup', book = null, file = null, fileUrl = null, editing = null, removeImage = false, status = '', items = [];
+let kind = 'popup', link = 'book', book = null, file = null, fileUrl = null, editing = null, removeImage = false, status = '', items = [];
 
 // ── Form ──
-document.querySelectorAll('.kind').forEach(k => k.onclick = () => { kind = k.dataset.k; syncKind(); });
+document.querySelectorAll('.kind[data-k]').forEach(k => k.onclick = () => { kind = k.dataset.k; syncKind(); });
+document.querySelectorAll('.kind[data-l]').forEach(k => k.onclick = () => { link = k.dataset.l; syncKind(); });
 function syncKind() {
-  document.querySelectorAll('.kind').forEach(k => k.classList.toggle('on', k.dataset.k === kind));
+  document.querySelectorAll('.kind[data-k]').forEach(k => k.classList.toggle('on', k.dataset.k === kind));
+  document.querySelectorAll('.kind[data-l]').forEach(k => k.classList.toggle('on', k.dataset.l === link));
+  $('#bookWrap').style.display = link === 'book' ? '' : 'none';
+  $('#urlWrap').style.display = link === 'web' ? '' : 'none';
   $('#popupOnly').style.display = kind === 'popup' ? '' : 'none';
+  $('#showBtnWrap').style.display = kind === 'popup' ? '' : 'none';
   $('#skipWrap').style.display = kind === 'splash' ? '' : 'none';
   $('#imgLbl').textContent = kind === 'splash'
     ? 'Poster (required — tall, about 1080×1920; keep the title and faces away from the bottom where the button sits)'
-    : 'Background artwork (optional — the cover is used otherwise)';
+    : link === 'web'
+      ? 'Picture (required — e.g. a designed reward card; a PNG with a transparent background works)'
+      : 'Picture to show instead of the book cover (optional — e.g. a designed card; a PNG with a transparent background works)';
   preview();
 }
 let qTimer;
@@ -204,29 +276,29 @@ $('#img').onchange = e => {
   $('#imgName').textContent = f.name; $('#imgInfo').style.display = ''; preview();
 };
 $('#imgClear').onclick = () => { file = null; fileUrl = null; $('#img').value = ''; $('#imgInfo').style.display = 'none'; if (editing) removeImage = true; preview(); };
+$('#showBtn').onchange = preview;
 ['#tagline', '#btnText', '#skip'].forEach(s => $(s).oninput = () => { $('#tgCount').textContent = $('#tagline').value.length + '/140'; preview(); });
 
 function currentImage() { return fileUrl || (!removeImage && editing && editing.image) || null; }
 function preview() {
-  const img = currentImage(), cover = book && book.cover, btn = _e(($('#btnText').value || 'View more').toUpperCase());
+  const img = currentImage(), cover = link === 'book' && book && book.cover, btn = _e(($('#btnText').value || 'View more').toUpperCase());
   const home = '<div class="home">' + '<div></div>'.repeat(12) + '</div>';
   if (kind === 'splash') {
     $('#phone').innerHTML = home + `<div class="splash" style="background-image:url('${_e(img || '')}')">
       ${img ? '' : '<div style="color:#bbb;position:absolute;top:45%;width:100%;text-align:center;font-size:12px">Upload a poster</div>'}
-      <span class="skip">Skip ${_e($('#skip').value || 3)}</span><span class="vm">${btn} ›</span></div>`;
+      <span class="skip">Skip ${_e($('#skip').value || 6)}</span><span class="vm">${btn} ›</span></div>`;
   } else {
-    $('#phone').innerHTML = home + `<div class="dim"></div><div class="pop" style="background-image:url('${_e(img || cover || '')}')">
-      ${img ? '' : '<div style="position:absolute;inset:0;backdrop-filter:blur(14px);background:rgba(0,0,0,.25)"></div>'}
-      <div class="cv" style="background-image:url('${_e(cover || '')}')"></div>
-      <div class="tg">${_e($('#tagline').value || (book ? book.title : 'Your hook line'))}</div>
-      <span class="vm">${_e($('#btnText').value || 'View more')} ›</span></div><span class="closeX">✕</span>`;
+    $('#phone').innerHTML = home + `<div class="dim"></div><div class="pop">
+      <div class="cv${img ? ' art' : ''}" style="background-image:url('${_e(img || cover || '')}')"></div>
+      ${$('#tagline').value.trim() ? `<div class="tg">${_e($('#tagline').value.trim())}</div>` : ''}
+      ${$('#showBtn').checked ? `<span class="vm">${_e($('#btnText').value || 'View more')} ›</span>` : ''}<span class="closeX">✕</span></div>`;
   }
 }
 function resetForm() {
   editing = null; file = null; fileUrl = null; removeImage = false; $('#img').value = '';
-  $('#imgInfo').style.display = 'none'; kind = 'popup'; setBook(null);
-  ['#tagline', '#name', '#ends'].forEach(s => $(s).value = '');
-  $('#btnText').value = 'View more'; $('#skip').value = 3; $('#priority').value = 0;
+  $('#imgInfo').style.display = 'none'; kind = 'popup'; link = 'book'; setBook(null);
+  ['#tagline', '#name', '#ends', '#linkUrl'].forEach(s => $(s).value = ''); $('#showBtn').checked = true;
+  $('#btnText').value = 'View more'; $('#skip').value = 6; $('#priority').value = 0;
   $('#starts').value = localInput(new Date().toISOString());
   $('#formTitle').firstChild.textContent = 'New promotion '; $('#resetBtn').style.display = 'none';
   $('#save').textContent = 'Publish promotion'; $('#fErr').style.display = 'none'; syncKind();
@@ -234,7 +306,8 @@ function resetForm() {
 $('#resetBtn').onclick = resetForm;
 function edit(id) {
   const p = items.find(x => x.id === id); if (!p) return;
-  resetForm(); editing = p; kind = p.kind; setBook(p.story);
+  resetForm(); editing = p; kind = p.kind; link = p.link_type || 'book'; setBook(p.story);
+  $('#linkUrl').value = p.link_url || ''; $('#showBtn').checked = p.show_button !== false;
   $('#tagline').value = p.tagline; $('#btnText').value = p.button_text; $('#skip').value = p.skip_seconds;
   $('#priority').value = p.priority; $('#name').value = p.name || '';
   $('#starts').value = localInput(p.starts_at); $('#ends').value = localInput(p.ends_at);
@@ -244,12 +317,17 @@ function edit(id) {
 }
 $('#save').onclick = async () => {
   const err = $('#fErr'); err.style.display = 'none';
-  if (!book) { err.textContent = 'Choose a book to promote.'; err.style.display = ''; return; }
+  const fail = m => { err.textContent = m; err.style.display = ''; };
+  if (link === 'book' && !book) return fail('Choose a book to promote.');
+  if (link === 'web' && !/^https?:\/\//i.test($('#linkUrl').value.trim())) return fail('Enter the web page address, starting with https://');
+  if (link === 'web' && !currentImage()) return fail('A web-page promotion needs a picture.');
   if (kind === 'splash' && !currentImage()) { err.textContent = 'A full-screen promotion needs a poster.'; err.style.display = ''; return; }
   const fd = new FormData();
-  fd.append('kind', kind); fd.append('story_id', book.id);
+  fd.append('kind', kind); fd.append('link_type', link);
+  if (link === 'book') fd.append('story_id', book.id); else fd.append('link_url', $('#linkUrl').value.trim());
+  fd.append('show_button', $('#showBtn').checked ? '1' : '0');
   fd.append('tagline', $('#tagline').value); fd.append('button_text', $('#btnText').value || 'View more');
-  fd.append('skip_seconds', $('#skip').value || 3); fd.append('priority', $('#priority').value || 0);
+  fd.append('skip_seconds', $('#skip').value || 6); fd.append('priority', $('#priority').value || 0);
   fd.append('name', $('#name').value);
   fd.append('starts_at', $('#starts').value ? new Date($('#starts').value).toISOString() : '');
   fd.append('ends_at', $('#ends').value ? new Date($('#ends').value).toISOString() : '');
@@ -278,9 +356,9 @@ async function load() {
   items = d.results;
   $('#list').innerHTML = items.map(p => {
     const [cls, label] = state(p), ctr = p.impressions ? Math.round(p.clicks / p.impressions * 1000) / 10 : 0;
-    const thumb = p.image || p.story.cover;
+    const thumb = p.image || (p.story && p.story.cover);
     return `<div class="pr">${thumb ? `<img src="${_e(thumb)}">` : '<span class="ph"></span>'}
-      <div style="flex:1;min-width:200px;"><div class="row"><b>${_e(p.story.title)}</b><span class="st ${cls}">${_e(label)}</span>
+      <div style="flex:1;min-width:200px;"><div class="row"><b>${_e(p.story ? p.story.title : p.link_url)}</b><span class="st ${cls}">${_e(label)}</span>
         <span class="st">${p.kind === 'splash' ? 'Full screen' : 'Pop-up'}</span></div>
         <div class="sm muted">${p.name ? _e(p.name) + ' · ' : ''}${p.ends_at ? 'until ' + _d(p.ends_at) : 'no end date'}${p.created_by ? ' · by ' + _e(p.created_by) : ''}</div></div>
       <div class="nums"><div><b>${p.impressions.toLocaleString()}</b>shown</div><div><b>${p.clicks.toLocaleString()}</b>tapped</div><div><b>${ctr}%</b>tap rate</div></div>
@@ -299,7 +377,102 @@ async function del(id) {
   catch (e) { toast(e.detail || 'Could not delete'); }
 }
 
-resetForm(); load();
+// ── Push notifications ──
+let pLink = 'book', pBook = null, pFile = null, pFileUrl = null;
+document.querySelectorAll('.kind[data-pl]').forEach(k => k.onclick = () => { pLink = k.dataset.pl; pSync(); });
+function pSync() {
+  document.querySelectorAll('.kind[data-pl]').forEach(k => k.classList.toggle('on', k.dataset.pl === pLink));
+  $('#pBookWrap').style.display = pLink === 'book' ? '' : 'none';
+  $('#pUrlWrap').style.display = pLink === 'web' ? '' : 'none';
+  $('#pAud').querySelector('[value=saved]').disabled = pLink === 'web';
+  if (pLink === 'web' && $('#pAud').value === 'saved') $('#pAud').value = 'all';
+  $('#pImgLbl').textContent = pLink === 'web' ? 'Big picture (optional)' : 'Big picture (optional — the book cover is used otherwise)';
+  $('#pSend').textContent = $('#pWhen').value ? 'Schedule push' : 'Send now';
+  pPreview(); pReach();
+}
+let pTimer;
+$('#pBookQ').oninput = () => { clearTimeout(pTimer); pTimer = setTimeout(pSearch, 250); };
+$('#pBookQ').onfocus = () => { if (!$('#pBookRes').innerHTML) pSearch(); };
+async function pSearch() {
+  const r = await API.req('/promos/manage/books/?q=' + encodeURIComponent($('#pBookQ').value)).catch(() => []);
+  $('#pBookRes').innerHTML = r.map(b => `<div class="book" data-id="${b.id}">${b.cover ? `<img src="${_e(b.cover)}">` : '<span class="ph"></span>'}
+    <div><b>${_e(b.title)}</b><div class="sm muted">by ${_e(b.author)}</div></div></div>`).join('') || '<div class="sm muted" style="padding:8px">No books found.</div>';
+  $('#pBookRes').querySelectorAll('.book').forEach(el => el.onclick = () => pSetBook(r.find(b => b.id == el.dataset.id)));
+}
+function pSetBook(b) {
+  pBook = b; $('#pBookRes').innerHTML = ''; $('#pBookQ').value = '';
+  $('#pChosen').innerHTML = b ? `<div class="chosen">${b.cover ? `<img src="${_e(b.cover)}">` : ''}<div style="flex:1"><b>${_e(b.title)}</b><div class="sm muted">by ${_e(b.author)}</div></div><button class="btn sm" id="pChg">Change</button></div>` : '';
+  $('#pBookQ').style.display = b ? 'none' : '';
+  if (b) $('#pChg').onclick = () => { pSetBook(null); $('#pBookQ').focus(); };
+  pPreview(); pReach();
+}
+$('#pDrop').onclick = () => $('#pImg').click();
+$('#pImg').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (f.size > 8 * 1024 * 1024) { toast('That picture is over 8 MB.'); return; }
+  pFile = f; if (pFileUrl) URL.revokeObjectURL(pFileUrl); pFileUrl = URL.createObjectURL(f);
+  $('#pImgName').textContent = f.name; $('#pImgInfo').style.display = ''; pPreview();
+};
+$('#pImgClear').onclick = () => { pFile = null; pFileUrl = null; $('#pImg').value = ''; $('#pImgInfo').style.display = 'none'; pPreview(); };
+['#pTitle', '#pBody'].forEach(s => $(s).oninput = () => {
+  $('#pTCount').textContent = $('#pTitle').value.length + '/100'; $('#pBCount').textContent = $('#pBody').value.length + '/240'; pPreview();
+});
+$('#pWhen').oninput = pSync;
+$('#pAud').onchange = pReach;
+function pPreview() {
+  const img = pFileUrl || (pLink === 'book' && pBook && pBook.cover);
+  $('#pPrev').innerHTML = `<div class="hd"><span class="lg">H</span>HuxNovel · now</div>
+    <b>${_e($('#pTitle').value || 'Your title')}</b><div>${_e($('#pBody').value || 'Your message')}</div>${img ? `<img src="${_e(img)}">` : ''}`;
+}
+let reachSeq = 0;
+async function pReach() {
+  const aud = $('#pAud').value, seq = ++reachSeq;
+  if (aud === 'saved' && !pBook) { $('#pReach').textContent = 'Choose the book first.'; return; }
+  const r = await API.req(`/promos/manage/pushes/reach/?audience=${aud}${pBook ? '&story_id=' + pBook.id : ''}`).catch(() => null);
+  if (seq === reachSeq) $('#pReach').textContent = r ? `About ${r.devices.toLocaleString()} phone${r.devices === 1 ? '' : 's'}` : '';
+}
+$('#pSend').onclick = async () => {
+  const err = $('#pErr'), fail = m => { err.textContent = m; err.style.display = ''; };
+  err.style.display = 'none';
+  if (pLink === 'book' && !pBook) return fail('Choose a book.');
+  if (pLink === 'web' && !/^https?:\/\//i.test($('#pUrl').value.trim())) return fail('Enter the web page address, starting with https://');
+  if (!$('#pTitle').value.trim() || !$('#pBody').value.trim()) return fail('Write a title and a message.');
+  const when = $('#pWhen').value;
+  if (!when && !confirm(`Send this now to ${$('#pReach').textContent.replace('About ', 'about ') || 'readers'}?`)) return;
+  const fd = new FormData();
+  fd.append('title', $('#pTitle').value.trim()); fd.append('body', $('#pBody').value.trim());
+  fd.append('link_type', pLink); fd.append('audience', $('#pAud').value);
+  if (pLink === 'book') fd.append('story_id', pBook.id); else fd.append('link_url', $('#pUrl').value.trim());
+  if (when) fd.append('send_at', new Date(when).toISOString());
+  if (pFile) fd.append('image', pFile);
+  $('#pSend').disabled = true; $('#pSending').textContent = when ? 'Scheduling…' : 'Sending…';
+  try {
+    await API.req('/promos/manage/pushes/', { method: 'POST', body: fd });
+    toast(when ? 'Push scheduled ✓' : 'Push is on its way ✓');
+    ['#pTitle', '#pBody', '#pUrl', '#pWhen'].forEach(s => $(s).value = ''); $('#pImgClear').onclick(); pSetBook(null); pSync();
+    pLoad(); setTimeout(pLoad, 8000);
+  } catch (e) { fail(e.detail || 'Could not send.'); }
+  $('#pSend').disabled = false; $('#pSending').textContent = '';
+};
+async function pLoad() {
+  const d = await API.req('/promos/manage/pushes/').catch(e => ({ results: [], error: e.detail }));
+  const label = { scheduled: ['scheduled', 'Scheduled'], sending: ['scheduled', 'Sending…'], sent: ['live', 'Sent'], failed: ['ended', 'Failed'] };
+  $('#pList').innerHTML = d.results.map(p => {
+    const [cls, txt] = label[p.status] || ['', p.status], thumb = p.image || (p.story && p.story.cover);
+    return `<div class="pr">${thumb ? `<img src="${_e(thumb)}">` : '<span class="ph"></span>'}
+      <div style="flex:1;min-width:180px;"><div class="row"><b>${_e(p.title)}</b><span class="st ${cls}">${txt}</span></div>
+        <div class="sm muted">${_e(p.story ? p.story.title : p.link_url)} · ${_e(p.audience_label)} · ${p.status === 'scheduled' ? 'at ' + _d(p.send_at) : _d(p.sent_at || p.send_at)}${p.created_by ? ' · by ' + _e(p.created_by) : ''}</div>
+        ${p.status === 'sent' || p.status === 'failed' ? `<div class="sm muted">Reached ${p.delivered.toLocaleString()} of ${p.recipients.toLocaleString()} phones</div>` : ''}</div>
+      ${p.can_cancel ? `<button class="btn sm danger" onclick="pCancel(${p.id})">Cancel</button>` : ''}</div>`;
+  }).join('') || `<div class="empty">${d.error ? _e(d.error) : 'No pushes yet.'}</div>`;
+}
+async function pCancel(id) {
+  if (!confirm('Cancel this scheduled push?')) return;
+  try { await API.req(`/promos/manage/pushes/${id}/`, { method: 'DELETE' }); pLoad(); }
+  catch (e) { toast(e.detail || 'Could not cancel'); }
+}
+
+resetForm(); load(); pSync(); pLoad();
 </script>
 </body>
 </html>

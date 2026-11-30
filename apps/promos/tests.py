@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.stories.models import Story
-from .models import InAppPromo, PromoView
+from .models import InAppPromo, PromoPush, PromoView
 
 User = get_user_model()
 MEM = {'default': {'BACKEND': 'django.core.files.storage.InMemoryStorage'},
@@ -103,3 +103,89 @@ class PromoTests(TestCase):
         with mock.patch('novelux_web.views._user_from_request', return_value=self.reader):
             r = self.client.get('/promotions/')
         self.assertEqual(r.status_code, 302)
+
+    def test_web_link_promotion(self):
+        img = lambda: SimpleUploadedFile('p.png', PNG, 'image/png')
+        # A web page needs its address and a picture; no book needed
+        r = self.create(self.se, story_id='', link_type='web', link_url='https://novelux.app/rewards')
+        self.assertIn('picture', r.data['detail'])
+        r = self.create(self.se, story_id='', link_type='web', link_url='rewards', image=img())
+        self.assertIn('https://', r.data['detail'])
+        r = self.create(self.se, story_id='', link_type='web', link_url='https://novelux.app/rewards',
+                        image=img(), show_button='false', tagline='')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertIsNone(r.data['story'])
+        self.assertFalse(r.data['show_button'])
+        # A book promotion still needs its book
+        self.assertIn('book', self.create(self.se, story_id='').data['detail'])
+        # The app gets it, with where a tap goes
+        self.c.force_authenticate(None)
+        promo = self.c.get('/api/promos/next/').data['promo']
+        self.assertEqual((promo['link_type'], promo['link_url']), ('web', 'https://novelux.app/rewards'))
+
+
+@override_settings(STORAGES=MEM, CELERY_TASK_ALWAYS_EAGER=True)
+class PromoPushTests(TestCase):
+    def setUp(self):
+        from apps.stories.models import Bookmark
+        from apps.users.models import FCMDevice
+        author = User.objects.create_user(email='a@x.com', username='amaka', password='x', role='author')
+        self.promo = User.objects.create_user(email='p@x.com', username='pt', password='x', role='promo')
+        self.reader = User.objects.create_user(email='r@x.com', username='ada', password='x')
+        self.story = Story.objects.create(author=author, title='The Spare Luna', slug='spare-luna', status='ongoing')
+        Bookmark.objects.create(user=self.reader, story=self.story)
+        FCMDevice.objects.create(user=self.reader, token='t-reader', platform='Android')
+        FCMDevice.objects.create(user=None, token='t-guest', platform='iOS')
+        self.c = APIClient()
+        self.c.force_authenticate(self.promo)
+
+    def post(self, **data):
+        return self.c.post('/api/promos/manage/pushes/', {'title': 'New on HuxNovel', 'body': 'Read it now',
+                                                         **data}, format='multipart')
+
+    def test_send_now_to_a_book(self):
+        from unittest import mock
+        with mock.patch('apps.notifications.fcm.send_to_tokens', return_value={'success': 2, 'failed': 0}) as s:
+            r = self.post(story_id=self.story.pk)
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual((r.data['status'], r.data['recipients'], r.data['delivered']), ('sent', 2, 2))
+        tokens, title, body, data, _ = s.call_args.args
+        self.assertEqual(sorted(tokens), ['t-guest', 't-reader'])
+        self.assertEqual((data['screen'], data['slug']), ('story', 'spare-luna'))
+
+    def test_web_link_and_audiences(self):
+        from unittest import mock
+        self.assertIn('https://', self.post(link_type='web', link_url='rewards').data['detail'])
+        self.assertIn('book', self.post().data['detail'])
+        with mock.patch('apps.notifications.fcm.send_to_tokens', return_value={'success': 1, 'failed': 0}) as s:
+            r = self.post(link_type='web', link_url='https://novelux.app/tasks', audience='ios')
+        self.assertEqual(r.data['recipients'], 1)
+        self.assertEqual(s.call_args.args[0], ['t-guest'])
+        self.assertEqual(s.call_args.args[3]['screen'], 'web')
+        with mock.patch('apps.notifications.fcm.send_to_tokens', return_value={'success': 1, 'failed': 0}) as s:
+            self.post(story_id=self.story.pk, audience='saved')
+        self.assertEqual(s.call_args.args[0], ['t-reader'])
+        r = self.c.get('/api/promos/manage/pushes/reach/', {'audience': 'saved', 'story_id': self.story.pk})
+        self.assertEqual(r.data['devices'], 1)
+
+    def test_scheduled_push_waits_then_goes_once(self):
+        from unittest import mock
+        from .pushes import send_due
+        later = (timezone.now() + timedelta(hours=2)).isoformat()
+        with mock.patch('apps.notifications.fcm.send_to_tokens', return_value={'success': 2, 'failed': 0}) as s:
+            r = self.post(story_id=self.story.pk, send_at=later)
+            self.assertEqual(r.data['status'], 'scheduled')
+            send_due()
+            self.assertFalse(s.called)
+            PromoPush.objects.update(send_at=timezone.now())
+            send_due(); send_due()
+        self.assertEqual(s.call_count, 1)
+        self.assertEqual(PromoPush.objects.get().status, 'sent')
+
+    def test_cancel_and_permissions(self):
+        later = (timezone.now() + timedelta(hours=2)).isoformat()
+        pk = self.post(story_id=self.story.pk, send_at=later).data['id']
+        self.c.force_authenticate(self.reader)
+        self.assertEqual(self.post(story_id=self.story.pk).status_code, 403)
+        self.c.force_authenticate(self.promo)
+        self.assertEqual(self.c.delete(f'/api/promos/manage/pushes/{pk}/').status_code, 204)

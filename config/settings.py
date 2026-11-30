@@ -194,6 +194,9 @@ def _canonical_site_base():
 
 CANONICAL_BASE = _canonical_site_base()
 
+# IndexNow (Bing, Yandex…): any 8–128 letters/digits/dashes; served at /<key>.txt
+INDEXNOW_KEY = config('INDEXNOW_KEY', default='')
+
 # cred_path = os.path.join(BASE_DIR, 'novelux-credentials.json')
 
 # cred = credentials.Certificate(cred_path)

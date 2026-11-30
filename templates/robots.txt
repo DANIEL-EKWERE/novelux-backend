@@ -5,6 +5,8 @@ Allow: /$
 Allow: /explore/
 Allow: /articles/
 Allow: /become-author/
+Allow: /author-benefits/
+Allow: /support/
 Allow: /faq/
 Allow: /privacy/
 Allow: /terms/
@@ -28,6 +30,11 @@ Disallow: /auth/
 Disallow: /my-books/
 Disallow: /book-request/
 Disallow: /newsletter/
+Disallow: /master/
+Disallow: /social/
+Disallow: /promotions/
+Disallow: /promotion/
+Disallow: /welcome/
 
 # Sitemap
 Sitemap: {{ canonical_base }}/sitemap.xml

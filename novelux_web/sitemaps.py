@@ -59,6 +59,8 @@ class StaticViewSitemap(BaseSitemap):
         ('novelux:explore',            0.9, 'daily'),
         ('novelux:articles',           0.8, 'daily'),
         ('novelux:become_author',      0.7, 'weekly'),
+        ('novelux:author_benefits',    0.7, 'weekly'),
+        ('novelux:support',            0.4, 'monthly'),
         ('novelux:faq',                0.5, 'monthly'),
         ('novelux:download_apk',       0.6, 'weekly'),
         ('novelux:privacy',            0.3, 'yearly'),

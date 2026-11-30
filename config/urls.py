@@ -1,12 +1,12 @@
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import path, include, re_path
 from apps.analytics import cron as analytics_cron
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib.sitemaps.views import sitemap
 from django.views.generic import TemplateView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
-from novelux_web import views as web_views
+from novelux_web import indexnow, views as web_views
 from novelux_web.sitemaps import StaticViewSitemap, ArticleSitemap, StorySitemap
 
 _sitemaps = {
@@ -71,3 +71,6 @@ urlpatterns = [
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+# IndexNow key file (/<key>.txt) — last, so it never shadows another route
+urlpatterns += [re_path(r'^(?P<key_name>[A-Za-z0-9-]{8,128})\.txt$', indexnow.key_file)]

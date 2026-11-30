@@ -233,3 +233,43 @@ class DashboardRoutingTests(TestCase):
             'role': 'ce', 'date_of_birth': '2000-01-01'}, format='json')
         self.assertEqual(res.status_code, 400)
         self.assertFalse(get_user_model().objects.filter(username='sneaky_app', role='ce').exists())
+
+
+@override_settings(INDEXNOW_KEY='abc123def456', CANONICAL_BASE='https://www.novelux.app')
+class IndexNowTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from apps.stories.models import Story
+        author = get_user_model().objects.create_user(email='a@x.com', username='amaka', password='x', role='author')
+        self.live = Story.objects.create(author=author, title='Spare Luna', slug='spare-luna', status='ongoing')
+        Story.objects.create(author=author, title='Draft', slug='draft-book', status='draft')
+
+    def test_key_file(self):
+        r = self.client.get('/abc123def456.txt')
+        self.assertEqual((r.status_code, r.content), (200, b'abc123def456'))
+        self.assertEqual(self.client.get('/wrongkey123.txt').status_code, 404)
+        self.assertEqual(self.client.get('/robots.txt').status_code, 200)
+
+    def test_submits_changed_public_pages_once(self):
+        from unittest import mock
+        from . import indexnow
+        with mock.patch('novelux_web.indexnow.requests.post', return_value=SimpleNamespace(status_code=202, text='')) as post:
+            self.assertEqual(indexnow.submit_changed(), '3 URL(s) submitted')
+            body = post.call_args.kwargs['json']
+            self.assertEqual(body['host'], 'www.novelux.app')
+            self.assertEqual(body['keyLocation'], 'https://www.novelux.app/abc123def456.txt')
+            self.assertIn('https://www.novelux.app/explore/spare-luna/', body['urlList'])
+            self.assertFalse(any('draft-book' in u for u in body['urlList']))
+            # Nothing changed since: nothing sent
+            self.assertEqual(indexnow.submit_changed(), '0 URL(s) submitted')
+            self.assertEqual(post.call_count, 1)
+
+    @override_settings(INDEXNOW_KEY='')
+    def test_off_without_a_key(self):
+        from . import indexnow
+        self.assertIn('skipped', indexnow.submit_changed())
+
+    def test_sitemap_lists_author_pages(self):
+        locs = [u['location'] for u in StaticViewSitemap().get_urls()]
+        self.assertTrue(any(l.endswith('/author-benefits/') for l in locs))
+        self.assertTrue(any(l.endswith('/support/') for l in locs))

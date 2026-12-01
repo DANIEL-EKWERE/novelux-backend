@@ -733,6 +733,8 @@ function closeDrawer() {
 
 // ── Boot ─────────────────────────────────────────────────────────────────────────
 renderSections('');
+// Search from a link (/explore/?q=…), e.g. Google's sitelinks search box
+(function(){ const q = new URLSearchParams(location.search).get('q'); if (q) { document.getElementById('searchInput').value = q; filterStories(); } })();
 
 // Auto-open preview if URL is /explore/<slug>/
 </script>

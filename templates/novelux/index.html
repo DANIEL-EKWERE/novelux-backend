@@ -44,11 +44,12 @@
     "@context": "https://schema.org",
     "@type": "WebSite",
     "name": "HuxNovel",
-    "url": "https://novelux.app/",
+    "alternateName": ["NoveluX", "Novelux"],
+    "url": "{{ canonical_base }}/",
     "description": "Discover millions of free African and world-class novels on HuxNovel.",
     "potentialAction": {
       "@type": "SearchAction",
-      "target": "https://novelux.app/?q={search_term_string}",
+      "target": "{{ canonical_base }}/explore/?q={search_term_string}",
       "query-input": "required name=search_term_string"
     }
   }

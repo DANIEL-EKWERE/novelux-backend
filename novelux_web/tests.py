@@ -361,3 +361,9 @@ class SeoPagesTests(TestCase):
         self.assertEqual(len(out), 1)
         self.assertLessEqual(len(out[0].split()), 171)
         self.assertEqual(_teaser(['Short one.', 'Two.']), ['Short one.', 'Two.'])
+
+    def test_home_structured_data_uses_the_canonical_host_and_a_real_search(self):
+        html = self.client.get('/').content.decode()
+        self.assertIn('"url": "https://www.novelux.app/"', html)
+        self.assertIn('"target": "https://www.novelux.app/explore/?q={search_term_string}"', html)
+        self.assertIn('"alternateName": ["NoveluX", "Novelux"]', html)

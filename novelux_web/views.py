@@ -4896,6 +4896,29 @@ def _breadcrumbs_ld(items):
         {'@type': 'ListItem', 'position': i + 1, 'name': name, 'item': url} for i, (name, url) in enumerate(items)]})
 
 
+TEASER_WORDS = 170
+
+
+def _teaser(paragraphs, words=TEASER_WORDS):
+    """The opening of a locked chapter: whole paragraphs up to about `words`
+    words. A long first paragraph is cut at a sentence (or word) boundary."""
+    out, count = [], 0
+    for para in paragraphs:
+        n = len(para.split())
+        if count + n <= words or not out and n <= words * 1.3:
+            out.append(para)
+            count += n
+            if count >= words * 0.8:
+                break
+            continue
+        if not out:     # one very long paragraph: keep its first sentences
+            cut = ' '.join(para.split()[:words])
+            end = max(cut.rfind('. '), cut.rfind('! '), cut.rfind('? '), cut.rfind('.”'))
+            out.append(cut[:end + 1] if end > len(cut) // 2 else cut + '…')
+        break
+    return out
+
+
 def _snippet(text, limit=155):
     """A meta description from body text: whole words, at most `limit` chars."""
     text = ' '.join((text or '').split())
@@ -5043,13 +5066,20 @@ def book_chapter(request, slug, number):
     prev_ch  = siblings.filter(chapter_number__lt=number).order_by('-chapter_number').first()
     next_ch  = siblings.filter(chapter_number__gt=number).order_by('chapter_number').first()
 
-    paragraphs = []
-    if not chapter.is_locked and chapter.content:
-        paragraphs = [p.strip() for p in _strip_chapter_html(chapter.content).split('\n\n') if p.strip()]
+    paragraphs, teaser = [], []
+    if chapter.content:
+        all_paras = [p.strip() for p in _strip_chapter_html(chapter.content).split('\n\n') if p.strip()]
+        if not chapter.is_locked:
+            paragraphs = all_paras
+        else:
+            # Locked: only the opening (whole paragraphs, ~170 words) leaves the
+            # server — enough for search engines to index the page
+            teaser = _teaser(all_paras)
 
     chapter_title = chapter.title or f'Chapter {chapter.chapter_number}'
     # Each chapter is described by its own opening lines (not the book's blurb)
-    chapter_desc = _snippet(' '.join(paragraphs[:3])) if paragraphs else ''
+    shown = paragraphs or teaser
+    chapter_desc = _snippet(' '.join(shown[:3])) if shown else ''
     og = {
         'title':       f'{story.title} — Chapter {chapter.chapter_number}: {chapter_title}',
         'description': chapter_desc or (story.synopsis or story.description or '')[:200],
@@ -5065,9 +5095,11 @@ def book_chapter(request, slug, number):
         'name': chapter_title, 'position': chapter.chapter_number, 'url': og['url'],
         'inLanguage': story.language or 'en', 'description': chapter_desc or None,
         'wordCount': chapter.word_count or None,
+        # Locked chapters show a teaser; the rest is paid (Google's paywall markup)
+        'isAccessibleForFree': not chapter.is_locked,
         'isPartOf': {'@type': 'Book', 'name': story.title, 'url': book_url,
                      'author': {'@type': 'Person', 'name': og['author']}},
-    }) if not chapter.is_locked else ''
+    }) if (paragraphs or teaser) else ''
     crumbs = [('Home', base + '/'), ('Explore', base + reverse('novelux:explore'))]
     if story.genre_id and story.genre.slug:
         crumbs.append((story.genre.name, base + reverse('novelux:genre_page', args=[story.genre.slug])))
@@ -5081,6 +5113,7 @@ def book_chapter(request, slug, number):
         'chapter':       chapter,
         'chapter_title': chapter_title,
         'paragraphs':    paragraphs,
+        'teaser':        teaser,
         'locked':        chapter.is_locked,
         'prev_ch':       prev_ch,
         'next_ch':       next_ch,

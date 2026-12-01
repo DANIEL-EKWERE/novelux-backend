@@ -118,8 +118,8 @@ class ArticleSitemap(BaseSitemap):
 
 
 class ChapterSitemap(BaseSitemap):
-    """Free (unlocked) chapters — readable on the web, so worth indexing.
-    Locked chapters only show an "open in the app" prompt and are noindex."""
+    """Every published chapter with text: free ones are readable on the web,
+    locked ones show a teaser (their opening) and point to the app."""
     changefreq = 'monthly'
     priority   = 0.6
     limit      = 5000
@@ -128,7 +128,8 @@ class ChapterSitemap(BaseSitemap):
         from apps.chapters.models import Chapter
         from apps.stories.views import exclude_explicit
         stories = exclude_explicit(Story.objects.filter(status__in=['published', 'ongoing', 'completed']))
-        return (Chapter.objects.filter(story__in=stories, is_published=True, is_locked=False)
+        return (Chapter.objects.filter(story__in=stories, is_published=True)
+                .exclude(content__isnull=True).exclude(content='')
                 .select_related('story').only('chapter_number', 'updated_at', 'story__slug')
                 .order_by('-story__total_views', 'story_id', 'chapter_number'))
 

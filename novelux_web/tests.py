@@ -322,7 +322,7 @@ class SeoPagesTests(TestCase):
         self.assertIn('<loc>https://www.novelux.app/sitemap-chapters.xml</loc>', index)
         chapters = self.client.get('/sitemap-chapters.xml').content.decode()
         self.assertIn('/explore/spare-luna/chapter/1/', chapters)
-        self.assertNotIn('/explore/spare-luna/chapter/2/', chapters)            # locked
+        self.assertIn('/explore/spare-luna/chapter/2/', chapters)               # locked, but has a teaser
         self.assertIn('/genres/werewolf/', self.client.get('/sitemap-genres.xml').content.decode())
 
     def test_explore_data_cannot_close_the_script_tag(self):
@@ -338,3 +338,26 @@ class SeoPagesTests(TestCase):
             self.assertEqual(r.status_code, 404, slug)
             self.assertIn('Explore Stories', r.content.decode())
         self.assertEqual(self.client.get('/explore/spare-luna/').status_code, 200)
+
+    def test_locked_chapter_shows_only_a_teaser(self):
+        from apps.chapters.models import Chapter
+        opening = ' '.join(f'w{i}' for i in range(120))
+        secret = 'SECRET-PAID-SCENE ' * 200
+        Chapter.objects.filter(chapter_number=2).update(content=f'<p>{opening}.</p><p>More {opening}.</p><p>{secret}</p>')
+        html = self.client.get('/explore/spare-luna/chapter/2/').content.decode()
+        self.assertIn('w0 w1 w2', html)                         # the opening is shown
+        self.assertNotIn('SECRET-PAID-SCENE', html)             # the paid part never leaves the server
+        self.assertNotIn('noindex', html)                       # indexable now
+        self.assertIn('"isAccessibleForFree": false', html)
+        self.assertIn('Continue reading in the app', html)
+        # A locked chapter without text stays out of the index
+        Chapter.objects.filter(chapter_number=2).update(content='')
+        self.assertIn('noindex', self.client.get('/explore/spare-luna/chapter/2/').content.decode())
+
+    def test_teaser_cuts_one_long_paragraph(self):
+        from .views import _teaser
+        long = ' '.join(['Word'] * 100) + '. ' + ' '.join(['more'] * 400)
+        out = _teaser([long])
+        self.assertEqual(len(out), 1)
+        self.assertLessEqual(len(out[0].split()), 171)
+        self.assertEqual(_teaser(['Short one.', 'Two.']), ['Short one.', 'Two.'])

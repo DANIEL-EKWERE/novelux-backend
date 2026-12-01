@@ -394,3 +394,23 @@ class BookBannerTests(TestCase):
         self.assertIn('spare-luna-banner', APIClient().get('/api/stories/banners/').data[0]['image'])
         self.assertEqual(self.c.post('/api/editorial/ce/promo-center/banners/', {'title': 'x', 'slug': 'spare-luna',
                                                                                'crop': 'nonsense'}).status_code, 400)
+
+
+class SeDashboardWithoutPromotionsTests(TestCase):
+    """Promotions moved to the Promotion team; the SE dashboard no longer shows
+    them (blocks kept as {% comment %} — see docs/se_dashboard_promotions_disabled.md)."""
+
+    def test_se_dashboard_renders_without_promotions(self):
+        from rest_framework_simplejwt.tokens import AccessToken
+        se = User.objects.create_user(email='se@x.com', username='kay', password='x', role='se')
+        tok = str(AccessToken.for_user(se))
+        self.client.cookies['nux_access'] = tok
+        with mock.patch('novelux_web.views._user_from_request', return_value=se), \
+                mock.patch('novelux_web.views._jwt_from_request', return_value=tok):
+            r = self.client.get('/editorial/se/')
+        self.assertEqual(r.status_code, 200)
+        html = r.content.decode()
+        for gone in ('nb-promotions', 'page-promotions', 'promoModal', 'loadMyPromotions', 'href="/promotions/"',
+                     'PROMO-DISABLED'):
+            self.assertNotIn(gone, html)
+        self.assertIn('openBenefitsShare', html)      # the rest of the dashboard is still there

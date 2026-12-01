@@ -12,7 +12,8 @@ from firebase_admin import credentials
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = config('SECRET_KEY', default='django-insecure-change-me-in-production')
-DEBUG = config('DEBUG', default=True, cast=bool)
+# Off unless the environment says otherwise (set DEBUG=True only in a local .env)
+DEBUG = config('DEBUG', default=False, cast=bool)
 #ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='*').split(',')
 ALLOWED_HOSTS = [
     'novelux-backend.onrender.com',
@@ -386,8 +387,12 @@ CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
-CELERY_TASK_ALWAYS_EAGER = DEBUG        # In DEBUG mode, tasks run synchronously (no Redis needed)
-CELERY_TASK_EAGER_PROPAGATES = DEBUG 
+# There is no Celery worker or Redis on Render, so tasks run right away in the
+# request (as they always have). Set CELERY_TASK_ALWAYS_EAGER=False only once a
+# worker and REDIS_URL are set up. Kept separate from DEBUG on purpose.
+CELERY_TASK_ALWAYS_EAGER = config('CELERY_TASK_ALWAYS_EAGER', default=True, cast=bool)
+# In production a failing task (e.g. a push) is logged instead of failing the request
+CELERY_TASK_EAGER_PROPAGATES = DEBUG
 
 # Scheduled jobs without celery beat: an outside scheduler calls
 # /api/cron/run/?key=<CRON_SECRET> every hour (apps/analytics/cron.py).
@@ -590,3 +595,21 @@ LOGIN_URL = '/login/'   # was '/api/auth/login/'
 # novelux_vip_monthly	Monthly VIP
 # novelux_vip_quarterly	Quarterly VIP
 # novelux_vip_yearly	Yearly VIP
+
+
+CSRF_FAILURE_VIEW = 'novelux_web.errors.csrf_failure'
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+# With DEBUG off Django prints nothing by default; send warnings and errors
+# (with tracebacks for 500s) to the console so they show in Render's logs.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {'plain': {'format': '%(asctime)s %(levelname)s %(name)s: %(message)s'}},
+    'handlers': {'console': {'class': 'logging.StreamHandler', 'formatter': 'plain'}},
+    'root': {'handlers': ['console'], 'level': 'WARNING'},
+    'loggers': {
+        'django': {'handlers': ['console'], 'level': config('DJANGO_LOG_LEVEL', default='INFO'), 'propagate': False},
+        'django.request': {'handlers': ['console'], 'level': 'ERROR', 'propagate': False},
+    },
+}

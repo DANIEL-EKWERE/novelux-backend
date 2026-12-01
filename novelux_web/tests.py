@@ -415,3 +415,36 @@ class DmcaNoticeTests(TestCase):
             self.client.post('/dmca/', self.GOOD)
         self.assertEqual(self.client.post('/dmca/', self.GOOD).status_code, 429)
         self.assertEqual(CopyrightNotice.objects.count(), 5)
+
+
+class ErrorPagesTests(TestCase):
+    def test_unknown_page_is_branded_404_and_api_gets_json(self):
+        r = self.client.get('/no-such-page-xyz/')
+        self.assertEqual(r.status_code, 404)
+        self.assertContains(r, 'Page not found', status_code=404)
+        self.assertContains(r, 'href="/explore/"', status_code=404)
+        r = self.client.get('/api/no-such-endpoint-xyz/')
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(r.json()['status'], 404)
+
+    def test_every_handler_renders(self):
+        from django.test import RequestFactory
+        from . import errors
+        rf = RequestFactory()
+        for handler, code in ((errors.bad_request, 400), (errors.permission_denied, 403),
+                              (errors.page_not_found, 404), (errors.server_error, 500), (errors.csrf_failure, 403)):
+            r = handler(rf.get('/some/page/')) if handler is errors.server_error else handler(rf.get('/some/page/'), None)
+            self.assertEqual(r.status_code, code)
+            self.assertIn(b'HuxNovel', r.content)
+            self.assertIn(b'noindex', r.content)
+        r = errors.server_error(rf.get('/api/stories/'))
+        self.assertEqual((r.status_code, r['Content-Type']), (500, 'application/json'))
+
+    def test_a_crash_shows_the_500_page(self):
+        from unittest import mock
+        self.client.raise_request_exception = False
+        with mock.patch('novelux_web.views.render', side_effect=RuntimeError('boom')):
+            r = self.client.get('/faq/')
+        self.assertEqual(r.status_code, 500)
+        self.assertContains(r, 'Something went wrong', status_code=500)
+        self.assertContains(r, 'Try again', status_code=500)

@@ -79,3 +79,9 @@ if settings.DEBUG:
 
 # IndexNow key file (/<key>.txt) — last, so it never shadows another route
 urlpatterns += [re_path(r'^(?P<key_name>[A-Za-z0-9-]{8,128})\.txt$', indexnow.key_file)]
+
+# Branded error pages (JSON for /api/) — used when DEBUG is off
+handler400 = 'novelux_web.errors.bad_request'
+handler403 = 'novelux_web.errors.permission_denied'
+handler404 = 'novelux_web.errors.page_not_found'
+handler500 = 'novelux_web.errors.server_error'

@@ -402,6 +402,22 @@ nav {
   <div id="storySections" class="story-sections"></div>
   <!-- Flat search/filter results grid -->
   <div id="storyGrid" class="story-grid hidden"></div>
+
+  <!-- Plain links for readers and search engines (the sections above are drawn by JavaScript) -->
+  <section style="margin:36px 0 8px;">
+    {% if genre_links %}
+    <h2 style="font-size:16px;margin-bottom:10px;">Browse by genre</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px;">
+      {% for g in genre_links %}<a href="{% url 'novelux:genre_page' g.slug %}" style="font-size:13px;padding:6px 12px;border:1px solid var(--border);border-radius:20px;">{{ g.name }}</a>{% endfor %}
+    </div>
+    {% endif %}
+    {% if popular_links %}
+    <h2 style="font-size:16px;margin-bottom:10px;">Popular on HuxNovel</h2>
+    <div style="display:flex;gap:6px 16px;flex-wrap:wrap;font-size:13px;color:var(--muted-foreground);">
+      {% for st in popular_links %}<a href="{% url 'novelux:story_preview' st.slug %}">{{ st.title }}</a>{% endfor %}
+    </div>
+    {% endif %}
+  </section>
 </main>
 
 <!-- ── PREVIEW PANEL ──────────────────────────────────────────────────────────── -->

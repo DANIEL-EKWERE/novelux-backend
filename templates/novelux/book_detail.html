@@ -4,6 +4,7 @@
 {% include 'novelux/partials/book_head.html' %}
 <title>{{ story.title }} by {{ author_name }} — Read Free Online | HuxNovel</title>
 <script type="application/ld+json">{{ book_ld|safe }}</script>
+<script type="application/ld+json">{{ crumbs_ld|safe }}</script>
 <style>
 .hero{padding:32px 0 8px;}
 .hero-grid{display:grid;grid-template-columns:220px 1fr;gap:32px;align-items:start;}
@@ -76,7 +77,7 @@ h1.title{font-size:30px;line-height:1.2;letter-spacing:-.02em;margin-bottom:8px;
       </div>
       <div>
         <h1 class="title">{{ story.title }}</h1>
-        <p class="byline">by <strong>{{ author_name }}</strong>{% if story.genre %} · {{ story.genre.name }}{% endif %}{% if story.age_rating %} · {{ story.age_rating }}{% endif %}</p>
+        <p class="byline">by <strong>{{ author_name }}</strong>{% if story.genre %} · {% if story.genre.slug %}<a href="{% url 'novelux:genre_page' story.genre.slug %}" style="text-decoration:underline;text-underline-offset:3px;">{{ story.genre.name }}</a>{% else %}{{ story.genre.name }}{% endif %}{% endif %}{% if story.age_rating %} · {{ story.age_rating }}{% endif %}</p>
 
         <div class="stats">
           <div class="stat"><div class="v">{{ story.get_status_display|default:story.status|title }}</div><div class="k">Status</div></div>
@@ -117,6 +118,16 @@ h1.title{font-size:30px;line-height:1.2;letter-spacing:-.02em;margin-bottom:8px;
         <div class="card-b">
           <div class="synopsis clamp" id="syn">{{ story.synopsis|default:story.description }}</div>
           <button class="link-btn" id="synBtn" onclick="var s=document.getElementById('syn');s.classList.toggle('clamp');this.textContent=s.classList.contains('clamp')?'Read more':'Show less';">Read more</button>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if opening %}
+      <section class="card">
+        <div class="card-h"><h2>Read the Opening</h2><span>Chapter {{ opening_chapter.chapter_number }}{% if opening_chapter.title %}: {{ opening_chapter.title }}{% endif %}</span></div>
+        <div class="card-b" style="font-family:'Literata',Georgia,serif;font-size:16px;line-height:1.8;">
+          {% for para in opening %}<p style="margin-bottom:1em;">{{ para }}</p>{% endfor %}
+          <a class="btn btn-primary" href="{% url 'novelux:book_chapter' story.slug opening_chapter.chapter_number %}" style="font-family:'Geist',system-ui,sans-serif;">Keep reading Chapter {{ opening_chapter.chapter_number }}</a>
         </div>
       </section>
       {% endif %}

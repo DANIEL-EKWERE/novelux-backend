@@ -2517,6 +2517,8 @@ from django.http import HttpResponse, JsonResponse
 from django.views.decorators.http import require_POST, require_http_methods
 from django.views.decorators.csrf import csrf_exempt
 import json, os
+from django.conf import settings
+from django.urls import reverse
 from rest_framework.response import Response
 from apps.users.models import AuthorProfile
 
@@ -4840,12 +4842,19 @@ def explore_stories(request):
     """Public story explorer — sectioned home view with one free chapter preview."""
     import json as _json
 
+    from apps.stories.models import Genre
+    from apps.stories.views import published_stories
     sections, all_stories, genres = _build_explore_sections(request)
 
     return render(request, 'novelux/explore.html', {
-        'sections_json': _json.dumps(sections, ensure_ascii=False),
-        'stories_json':  _json.dumps(all_stories, ensure_ascii=False),
+        # "<" escaped: authors write these titles/blurbs, and they sit in a <script>
+        'sections_json': _ld_json(sections),
+        'stories_json':  _ld_json(all_stories),
         'genres':        genres,
+        # Plain links (the page above is drawn by JavaScript) so search
+        # engines can follow them to genre and book pages
+        'genre_links':   Genre.objects.filter(is_active=True).exclude(slug='').order_by('name'),
+        'popular_links': published_stories(request.user).order_by('-total_views').values('slug', 'title')[:40],
         'open_slug':     None,
         'og':            {},
     })
@@ -4872,6 +4881,29 @@ def _author_display_name(user):
     return pen or user.get_full_name() or user.username
 
 
+def _ld_json(data):
+    """JSON-LD for a <script> tag. Escapes "<" so text such as a synopsis
+    containing "</script>" can't break out of the tag."""
+    import json as _json
+    if isinstance(data, dict):
+        data = {k: v for k, v in data.items() if v is not None}
+    return _json.dumps(data, ensure_ascii=False).replace('<', '\\u003c')
+
+
+def _breadcrumbs_ld(items):
+    """BreadcrumbList JSON-LD from [(name, absolute url), …]."""
+    return _ld_json({'@context': 'https://schema.org', '@type': 'BreadcrumbList', 'itemListElement': [
+        {'@type': 'ListItem', 'position': i + 1, 'name': name, 'item': url} for i, (name, url) in enumerate(items)]})
+
+
+def _snippet(text, limit=155):
+    """A meta description from body text: whole words, at most `limit` chars."""
+    text = ' '.join((text or '').split())
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(' ', 1)[0].rstrip(',;:—-') + '…'
+
+
 def _store_links():
     from django.conf import settings
     return {
@@ -4893,7 +4925,11 @@ def story_preview(request, slug):
 
     story = _public_story(request, slug)
     if story is None:
-        return explore_stories(request)
+        # Readers still land on Explore, but with a 404 so search engines drop
+        # the address instead of indexing a copy of /explore/ under it
+        response = explore_stories(request)
+        response.status_code = 404
+        return response
 
     chapters = list(
         Chapter.objects.filter(story=story, is_published=True)
@@ -4947,6 +4983,27 @@ def story_preview(request, slug):
             'ratingValue': str(story.average_rating), 'ratingCount': story.total_ratings,
         }
 
+    # The first free chapter's opening, in the page itself so search engines
+    # see some of the story, not just the blurb
+    opening = []
+    if free_chapters:
+        first = Chapter.objects.filter(pk=free_chapters[0].pk).only('content').first()
+        words = 0
+        for para in (_strip_chapter_html(first.content or '').split('\n\n') if first else []):
+            para = para.strip()
+            if not para:
+                continue
+            opening.append(para)
+            words += len(para.split())
+            if words >= 180:
+                break
+
+    base = settings.CANONICAL_BASE.rstrip('/')
+    crumbs = [('Home', base + '/'), ('Explore', base + reverse('novelux:explore'))]
+    if story.genre_id and story.genre.slug:
+        crumbs.append((story.genre.name, base + reverse('novelux:genre_page', args=[story.genre.slug])))
+    crumbs.append((story.title, og['url']))
+
     return render(request, 'novelux/book_detail.html', {
         'story':          story,
         'author_name':    author_name,
@@ -4958,7 +5015,10 @@ def story_preview(request, slug):
         'similar':        [{'story': s, 'author_name': _author_display_name(s.author)} for s in similar],
         'reviews':        reviews,
         'og':             og,
-        'book_ld':        _json.dumps({k: v for k, v in book_ld.items() if v is not None}, ensure_ascii=False),
+        'book_ld':        _ld_json(book_ld),
+        'crumbs_ld':      _breadcrumbs_ld(crumbs),
+        'opening':        opening,
+        'opening_chapter': free_chapters[0] if free_chapters else None,
         **_store_links(),
     })
 
@@ -4988,15 +5048,34 @@ def book_chapter(request, slug, number):
         paragraphs = [p.strip() for p in _strip_chapter_html(chapter.content).split('\n\n') if p.strip()]
 
     chapter_title = chapter.title or f'Chapter {chapter.chapter_number}'
+    # Each chapter is described by its own opening lines (not the book's blurb)
+    chapter_desc = _snippet(' '.join(paragraphs[:3])) if paragraphs else ''
     og = {
         'title':       f'{story.title} — Chapter {chapter.chapter_number}: {chapter_title}',
-        'description': (story.synopsis or story.description or '')[:200],
+        'description': chapter_desc or (story.synopsis or story.description or '')[:200],
         'image':       request.build_absolute_uri(story.cover_image.url) if story.cover_image else '',
         'url':         _canonical_url(request),
         'type':        'article',
         'author':      _author_display_name(story.author),
     }
+    base = settings.CANONICAL_BASE.rstrip('/')
+    book_url = base + reverse('novelux:story_preview', args=[story.slug])
+    chapter_ld = _ld_json({
+        '@context': 'https://schema.org', '@type': 'Chapter',
+        'name': chapter_title, 'position': chapter.chapter_number, 'url': og['url'],
+        'inLanguage': story.language or 'en', 'description': chapter_desc or None,
+        'wordCount': chapter.word_count or None,
+        'isPartOf': {'@type': 'Book', 'name': story.title, 'url': book_url,
+                     'author': {'@type': 'Person', 'name': og['author']}},
+    }) if not chapter.is_locked else ''
+    crumbs = [('Home', base + '/'), ('Explore', base + reverse('novelux:explore'))]
+    if story.genre_id and story.genre.slug:
+        crumbs.append((story.genre.name, base + reverse('novelux:genre_page', args=[story.genre.slug])))
+    crumbs += [(story.title, book_url), (f'Chapter {chapter.chapter_number}', og['url'])]
+
     return render(request, 'novelux/book_chapter.html', {
+        'chapter_ld':    chapter_ld,
+        'crumbs_ld':     _breadcrumbs_ld(crumbs),
         'story':         story,
         'author_name':   og['author'],
         'chapter':       chapter,
@@ -5007,6 +5086,53 @@ def book_chapter(request, slug, number):
         'next_ch':       next_ch,
         'total':         siblings.count(),
         'og':            og,
+        **_store_links(),
+    })
+
+
+GENRE_PAGE_SIZE = 48
+
+
+def genre_page(request, slug):
+    """/genres/<slug>/ — every public book in a genre, most read first.
+    Server-rendered so search engines can rank it for searches like
+    "free werewolf novels"."""
+    from django.core.paginator import EmptyPage, Paginator
+    from django.http import Http404
+    from apps.stories.models import Genre
+    from apps.stories.views import published_stories
+    genre = Genre.objects.filter(slug=slug, is_active=True).first()
+    if genre is None:
+        raise Http404
+    qs = (published_stories(request.user).filter(genre=genre)
+          .select_related('author', 'author__author_profile').order_by('-total_views', '-pk'))
+    try:
+        page = Paginator(qs, GENRE_PAGE_SIZE).page(int(request.GET.get('page') or 1))
+    except (EmptyPage, ValueError):
+        raise Http404
+    base = settings.CANONICAL_BASE.rstrip('/')
+    url = base + reverse('novelux:genre_page', args=[genre.slug])
+    canonical = url + (f'?page={page.number}' if page.number > 1 else '')
+    books = [{'story': st, 'author_name': _author_display_name(st.author),
+              'blurb': _snippet(st.synopsis or st.description or '', 140)} for st in page.object_list]
+    intro = (genre.description or '').strip() or (
+        f'Read free {genre.name.lower()} novels and stories online on HuxNovel — '
+        f'{page.paginator.count} book{"s" if page.paginator.count != 1 else ""}, from bestsellers to new arrivals. '
+        f'Start any book free and continue in the app.')
+    og = {'title': f'Free {genre.name} Novels — Read Online | HuxNovel', 'description': _snippet(intro),
+          'image': '', 'url': canonical, 'type': 'website', 'author': ''}
+    item_list = _ld_json({
+        '@context': 'https://schema.org', '@type': 'ItemList', 'name': f'{genre.name} novels',
+        'itemListElement': [{'@type': 'ListItem', 'position': page.start_index() + i,
+                             'url': base + reverse('novelux:story_preview', args=[b['story'].slug]),
+                             'name': b['story'].title} for i, b in enumerate(books)]})
+    from apps.stories.models import Genre as _G
+    return render(request, 'novelux/genre.html', {
+        'genre': genre, 'books': books, 'page': page, 'intro': intro, 'og': og,
+        'item_list_ld': item_list,
+        'crumbs_ld': _breadcrumbs_ld([('Home', base + '/'), ('Explore', base + reverse('novelux:explore')),
+                                      (genre.name, url)]),
+        'other_genres': _G.objects.filter(is_active=True).exclude(pk=genre.pk).order_by('name'),
         **_store_links(),
     })
 

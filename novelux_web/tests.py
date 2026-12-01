@@ -273,3 +273,68 @@ class IndexNowTests(TestCase):
         locs = [u['location'] for u in StaticViewSitemap().get_urls()]
         self.assertTrue(any(l.endswith('/author-benefits/') for l in locs))
         self.assertTrue(any(l.endswith('/support/') for l in locs))
+
+
+@override_settings(CANONICAL_BASE='https://www.novelux.app', ALLOWED_HOSTS=['testserver', 'www.novelux.app'])
+class SeoPagesTests(TestCase):
+    """Genre pages, chapter descriptions, structured data and the sitemap."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from apps.chapters.models import Chapter
+        from apps.stories.models import Genre, Story
+        author = get_user_model().objects.create_user(email='a@x.com', username='amaka', password='x', role='author')
+        self.genre = Genre.objects.create(name='Werewolf', slug='werewolf')
+        self.book = Story.objects.create(author=author, title='Spare Luna', slug='spare-luna', status='ongoing',
+                                         genre=self.genre, synopsis='An orphan wolf finds her mate.')
+        Story.objects.create(author=author, title='Draft </script><script>alert(1)</script>', slug='draft-x',
+                             status='ongoing', genre=self.genre)
+        text = '<p>The moon rose red over the pack house that night.</p><p>Elena ran.</p>'
+        c1 = Chapter.objects.create(story=self.book, title='Betrayal', chapter_number=1, content=text, is_published=True)
+        c2 = Chapter.objects.create(story=self.book, title='Locked', chapter_number=2, content=text, is_published=True)
+        Chapter.objects.filter(pk=c1.pk).update(is_locked=False)
+        Chapter.objects.filter(pk=c2.pk).update(is_locked=True)
+
+    def test_genre_page(self):
+        r = self.client.get('/genres/werewolf/')
+        self.assertEqual(r.status_code, 200)
+        html = r.content.decode()
+        self.assertIn('<title>Free Werewolf Novels — Read Online | HuxNovel</title>', html)
+        self.assertIn('href="/explore/spare-luna/"', html)
+        self.assertIn('"@type": "ItemList"', html)
+        self.assertEqual(self.client.get('/genres/nope/').status_code, 404)
+
+    def test_chapter_has_its_own_description_and_data(self):
+        html = self.client.get('/explore/spare-luna/chapter/1/').content.decode()
+        self.assertIn('<meta name="description" content="The moon rose red over the pack house that night.', html)
+        self.assertIn('"@type": "Chapter"', html)
+        self.assertIn('"@type": "BreadcrumbList"', html)
+        self.assertIn('https://www.novelux.app/genres/werewolf/', html)
+
+    def test_book_page_shows_the_opening_and_links_the_genre(self):
+        html = self.client.get('/explore/spare-luna/').content.decode()
+        self.assertIn('Read the Opening', html)
+        self.assertIn('The moon rose red over the pack house', html)
+        self.assertIn('href="/genres/werewolf/"', html)
+
+    def test_sitemap_index_lists_free_chapters_and_genres(self):
+        index = self.client.get('/sitemap.xml').content.decode()
+        self.assertIn('<loc>https://www.novelux.app/sitemap-chapters.xml</loc>', index)
+        chapters = self.client.get('/sitemap-chapters.xml').content.decode()
+        self.assertIn('/explore/spare-luna/chapter/1/', chapters)
+        self.assertNotIn('/explore/spare-luna/chapter/2/', chapters)            # locked
+        self.assertIn('/genres/werewolf/', self.client.get('/sitemap-genres.xml').content.decode())
+
+    def test_explore_data_cannot_close_the_script_tag(self):
+        html = self.client.get('/explore/').content.decode()
+        self.assertNotIn('</script><script>alert(1)', html)
+        self.assertIn('href="/genres/werewolf/"', html)
+
+    def test_unknown_or_hidden_book_is_a_404_not_a_copy_of_explore(self):
+        from apps.stories.models import Story
+        Story.objects.filter(slug='draft-x').update(status='draft')
+        for slug in ('no-such-book', 'draft-x'):
+            r = self.client.get(f'/explore/{slug}/')
+            self.assertEqual(r.status_code, 404, slug)
+            self.assertIn('Explore Stories', r.content.decode())
+        self.assertEqual(self.client.get('/explore/spare-luna/').status_code, 200)

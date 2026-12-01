@@ -5,7 +5,8 @@ are new or changed, so they're crawled within hours instead of weeks.
 Set INDEXNOW_KEY (any 8–128 letters, digits or dashes) in the environment.
 The key is served at /<key>.txt to prove the site is ours, and submit_changed()
 runs from the scheduled-jobs runner: books and articles changed since the last
-run (a new chapter counts as a change to its book) are sent in one request.
+run (a new chapter counts as a change to its book, and free chapters are
+sent themselves) go in one request.
 Google and Brave don't use IndexNow; they read the sitemap.
 """
 import logging
@@ -46,6 +47,11 @@ def changed_urls(since):
     stories = stories.filter(updated_at__gt=since) | stories.filter(pk__in=new_chapters)
     urls = [base + reverse('novelux:story_preview', kwargs={'slug': s})
             for s in stories.values_list('slug', flat=True).distinct()[:MAX_URLS]]
+    # New or edited free chapters (readable on the web)
+    public = exclude_explicit(Story.objects.filter(status__in=['published', 'ongoing', 'completed']))
+    for slug, n in (Chapter.objects.filter(story__in=public, is_published=True, is_locked=False, updated_at__gt=since)
+                    .order_by().values_list('story__slug', 'chapter_number')[:MAX_URLS]):
+        urls.append(base + reverse('novelux:book_chapter', kwargs={'slug': slug, 'number': n}))
     posts = BlogPost.objects.filter(status=BlogPost.STATUS_PUBLISHED, audience=BlogPost.AUDIENCE_PUBLIC,
                                     updated_at__gt=since)
     urls += [base + reverse('novelux:article_detail', kwargs={'slug': s}) for s in posts.values_list('slug', flat=True)]

@@ -7,17 +7,22 @@ from django.contrib.sitemaps.views import sitemap
 from django.views.generic import TemplateView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from novelux_web import indexnow, views as web_views
-from novelux_web.sitemaps import StaticViewSitemap, ArticleSitemap, StorySitemap
+from novelux_web.sitemaps import (StaticViewSitemap, ArticleSitemap, StorySitemap, ChapterSitemap, GenreSitemap,
+                                  sitemap_index)
 
 _sitemaps = {
     'static':   StaticViewSitemap,
+    'genres':   GenreSitemap,
     'articles': ArticleSitemap,
     'stories':  StorySitemap,
+    'chapters': ChapterSitemap,
 }
 
 urlpatterns = [
     # SEO
-    path('sitemap.xml', sitemap, {'sitemaps': _sitemaps}, name='django.contrib.sitemaps.views.sitemap'),
+    # An index of per-section sitemaps, so big sections (chapters) page properly
+    path('sitemap.xml', sitemap_index, {'sitemaps': _sitemaps}),
+    path('sitemap-<section>.xml', sitemap, {'sitemaps': _sitemaps}, name='sitemap-section'),
     path('robots.txt',  TemplateView.as_view(template_name='robots.txt', content_type='text/plain')),
 
     # AdMob authorised sellers — must sit at the domain root to be found.

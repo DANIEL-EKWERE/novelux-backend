@@ -115,3 +115,55 @@ class ArticleSitemap(BaseSitemap):
 
     def lastmod(self, obj):
         return obj.updated_at
+
+
+class ChapterSitemap(BaseSitemap):
+    """Free (unlocked) chapters — readable on the web, so worth indexing.
+    Locked chapters only show an "open in the app" prompt and are noindex."""
+    changefreq = 'monthly'
+    priority   = 0.6
+    limit      = 5000
+
+    def items(self):
+        from apps.chapters.models import Chapter
+        from apps.stories.views import exclude_explicit
+        stories = exclude_explicit(Story.objects.filter(status__in=['published', 'ongoing', 'completed']))
+        return (Chapter.objects.filter(story__in=stories, is_published=True, is_locked=False)
+                .select_related('story').only('chapter_number', 'updated_at', 'story__slug')
+                .order_by('-story__total_views', 'story_id', 'chapter_number'))
+
+    def location(self, obj):
+        return reverse('novelux:book_chapter', kwargs={'slug': obj.story.slug, 'number': obj.chapter_number})
+
+    def lastmod(self, obj):
+        return obj.updated_at
+
+
+class GenreSitemap(BaseSitemap):
+    changefreq = 'daily'
+    priority   = 0.8
+
+    def items(self):
+        from apps.stories.models import Genre
+        return Genre.objects.filter(is_active=True).exclude(slug='').order_by('name')
+
+    def location(self, obj):
+        return reverse('novelux:genre_page', kwargs={'slug': obj.slug})
+
+
+def sitemap_index(request, sitemaps):
+    """/sitemap.xml — lists each section's sitemap (and its extra pages when a
+    section is longer than one sitemap), on the canonical host. Django's own
+    index takes the host from the Sites table, which may not be set up."""
+    from django.http import HttpResponse
+    from django.utils.html import escape
+    base = getattr(settings, 'CANONICAL_BASE', 'https://www.novelux.app').rstrip('/')
+    locs = []
+    for section, cls in sitemaps.items():
+        url = base + reverse('sitemap-section', kwargs={'section': section})
+        pages = (cls() if isinstance(cls, type) else cls).paginator.num_pages
+        locs += [url] + [f'{url}?p={n}' for n in range(2, pages + 1)]
+    body = ''.join(f'<sitemap><loc>{escape(u)}</loc></sitemap>' for u in locs)
+    return HttpResponse('<?xml version="1.0" encoding="UTF-8"?>'
+                        f'<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</sitemapindex>',
+                        content_type='application/xml')

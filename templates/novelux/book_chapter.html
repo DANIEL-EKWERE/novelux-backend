@@ -4,6 +4,8 @@
 {% include 'novelux/partials/book_head.html' %}
 <title>{{ story.title }} — Chapter {{ chapter.chapter_number }}: {{ chapter_title }} | HuxNovel</title>
 {% if locked %}<meta name="robots" content="noindex"/>{% endif %}
+{% if chapter_ld %}<script type="application/ld+json">{{ chapter_ld|safe }}</script>{% endif %}
+<script type="application/ld+json">{{ crumbs_ld|safe }}</script>
 <style>
 .reader{max-width:720px;margin:0 auto;padding:28px 16px 0;}
 .crumbs{font-size:13px;color:var(--muted-fg);margin-bottom:22px;display:flex;gap:6px;flex-wrap:wrap;}

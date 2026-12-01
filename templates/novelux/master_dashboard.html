@@ -315,6 +315,7 @@ let page = 'overview';
 const titles = { overview: 'Overview', realtime: 'Realtime', users: 'Users', audience: 'Audience', team: 'Team', books: 'Books', revenue: 'Revenue' };
 const loaders = {};
 function go(p) {
+  if (!titles[p]) return;
   page = p;
   document.querySelectorAll('.page').forEach(s => s.classList.toggle('active', s.id === 'page-' + p));
   document.querySelectorAll('.nbtn').forEach(b => b.classList.toggle('active', b.dataset.page === p));
@@ -324,7 +325,8 @@ function go(p) {
   closeSb();
   loaders[p]?.();
 }
-document.querySelectorAll('.nbtn').forEach(b => b.onclick = () => go(b.dataset.page));
+// Only the page buttons: Author benefits keeps its own onclick, Social/Promotions are links
+document.querySelectorAll('.nbtn[data-page]').forEach(b => b.onclick = () => go(b.dataset.page));
 document.querySelectorAll('#periodSeg button').forEach(b => {
   b.classList.toggle('on', Number(b.dataset.d) === days);
   b.onclick = () => {

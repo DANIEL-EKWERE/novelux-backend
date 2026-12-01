@@ -394,14 +394,28 @@ loaders.overview = async () => {
   } catch (e) { el.innerHTML = err(e); }
 };
 
+// Re-draw a page's content without losing the reader's place: the page's own
+// scroll position and that of any scrolling box inside it (e.g. Live activity)
+function keepView(el, draw) {
+  const y = window.scrollY;
+  const boxes = [...el.querySelectorAll('.stream, .scroll')].map(b => b.scrollTop);
+  el.style.minHeight = el.offsetHeight + 'px';      // no collapse while the new content goes in
+  draw();
+  el.querySelectorAll('.stream, .scroll').forEach((b, i) => { if (boxes[i]) b.scrollTop = boxes[i]; });
+  window.scrollTo(0, y);
+  requestAnimationFrame(() => { el.style.minHeight = ''; });
+}
+
 // ── Realtime ─────────────────────────────────────────────────────────────────
 let rtTimer = null;
 loaders.realtime = async () => {
   const el = $('#page-realtime');
   clearTimeout(rtTimer);
+  // An automatic refresh (the page is already showing): keep the scroll and skip chart animations
+  const refresh = !!el.querySelector('.card');
   try {
     const d = await API.get('/master/realtime/');
-    el.innerHTML = `
+    keepView(el, () => { el.innerHTML = `
       <div class="grid two two-1">
         <div class="card"><h3><span class="live-dot" style="margin:0;"></span> Right now <span class="sub">auto-refreshes every 15s</span></h3>
           <div class="row" style="gap:28px;align-items:flex-end;flex-wrap:wrap;">
@@ -424,8 +438,10 @@ loaders.realtime = async () => {
             · ${_e(v.doing)} <span class="muted sm">${flag(v.country_code)} ${_e(v.city || v.country || '')} · ${_e(v.platform)}</span></div></div>`).join('') || '<div class="empty">No activity in the last 30 minutes.</div>'}
         </div></div>
       </div>`;
-    chart('cRt', 'bar', d.last_30_min.per_minute.map((_, i) => (30 - i) + 'm'), [{ label: 'Active per minute', data: d.last_30_min.per_minute }], { plugins: { legend: { display: false } } });
-  } catch (e) { el.innerHTML = err(e); }
+    chart('cRt', 'bar', d.last_30_min.per_minute.map((_, i) => (30 - i) + 'm'), [{ label: 'Active per minute', data: d.last_30_min.per_minute }],
+          { plugins: { legend: { display: false } }, ...(refresh ? { animation: false } : {}) });
+    });
+  } catch (e) { if (!refresh) el.innerHTML = err(e); }   // a failed background refresh keeps the last data
   // Only while the Realtime page is open and the browser tab is visible
   if (page === 'realtime') rtTimer = setTimeout(() => {
     if (page === 'realtime' && !document.hidden) loaders.realtime();

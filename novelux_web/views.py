@@ -2722,6 +2722,125 @@ def copyright_policy(request):
     return render(request, 'novelux/copyright_policy.html')
 
 
+def _client_ip(request):
+    fwd = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    return (fwd.split(',')[0].strip() if fwd else request.META.get('REMOTE_ADDR')) or None
+
+
+def dmca_notice(request):
+    """/dmca/ — submit a DMCA takedown notice or counter-notice. Saved for the
+    copyright team (Django admin → Copyright notices) and emailed to them; the
+    sender gets a confirmation with a reference number."""
+    from django.core.cache import cache
+    from django.core.validators import validate_email
+    from django.core.exceptions import ValidationError
+    from apps.stories.models import CopyrightNotice
+
+    kind = request.POST.get('kind') or request.GET.get('type') or 'takedown'
+    if kind not in ('takedown', 'counter'):
+        kind = 'takedown'
+    ctx = {'kind': kind, 'values': {}, 'errors': {}, 'sent': None,
+           'og': {'title': 'Submit a DMCA Notice — HuxNovel',
+                  'description': 'Report copyright infringement on HuxNovel, or file a counter-notice, '
+                                 'using our online DMCA form.',
+                  'image': '', 'url': _canonical_url(request), 'type': 'website', 'author': ''}}
+    if request.method != 'POST':
+        return render(request, 'novelux/dmca.html', ctx)
+
+    d = request.POST
+    if d.get('website'):                     # hidden field: only bots fill it in
+        return redirect('novelux:dmca')
+    ip = _client_ip(request)
+    key = f'dmca-notices:{ip}'
+    if cache.get(key, 0) >= 5:
+        ctx['errors']['form'] = 'Too many notices from your connection. Please try again in an hour, or email us.'
+        return render(request, 'novelux/dmca.html', ctx, status=429)
+
+    v = {f: (d.get(f) or '').strip() for f in ('full_name', 'email', 'phone', 'address', 'acting_for',
+                                               'original_work', 'content_urls', 'explanation', 'signature')}
+    v.update({f: d.get(f) == 'on' for f in ('sworn_good_faith', 'sworn_accuracy', 'consent_jurisdiction')})
+    err = {}
+    for f, label in (('full_name', 'your full legal name'), ('phone', 'a phone number'),
+                     ('address', 'your mailing address'), ('content_urls', 'the HuxNovel link(s)'),
+                     ('signature', 'your signature (type your full name)')):
+        if not v[f]:
+            err[f] = f'Please enter {label}.'
+    try:
+        validate_email(v['email'])
+    except ValidationError:
+        err['email'] = 'Please enter a valid email address.'
+    if kind == 'takedown' and not v['original_work']:
+        err['original_work'] = 'Please describe the original work.'
+    if v['content_urls'] and 'novelux.app' not in v['content_urls'].lower():
+        err['content_urls'] = 'Please give the link(s) on HuxNovel (novelux.app), one per line.'
+    if not v['sworn_good_faith'] or not v['sworn_accuracy']:
+        err['sworn'] = 'Both statements are required for a valid notice.'
+    if kind == 'counter' and not v['consent_jurisdiction']:
+        err['consent_jurisdiction'] = 'A counter-notice must include this consent.'
+    if v['signature'] and v['full_name'] and v['signature'].lower() != v['full_name'].lower():
+        err['signature'] = 'Type your full legal name exactly as above.'
+    lengths = {'full_name': 200, 'acting_for': 200, 'signature': 200, 'phone': 40}
+    for f, n in lengths.items():
+        v[f] = v[f][:n]
+    for f in ('address', 'original_work', 'content_urls', 'explanation'):
+        v[f] = v[f][:5000]
+    if err:
+        ctx.update(values=v, errors=err)
+        return render(request, 'novelux/dmca.html', ctx, status=400)
+
+    notice = CopyrightNotice.objects.create(kind=kind, ip_address=ip, **v)
+    cache.set(key, cache.get(key, 0) + 1, 3600)
+    _send_dmca_emails(notice)
+    ctx['sent'] = notice
+    return render(request, 'novelux/dmca.html', ctx)
+
+
+def _send_dmca_emails(notice):
+    """Tell the copyright team (COPYRIGHT_NOTICE_EMAILS, else superusers) and
+    confirm to the sender. In the background; failures are only logged."""
+    import logging
+    import threading
+    from django.core.mail import send_mail
+    from apps.users.models import User
+
+    team = [e.strip() for e in (getattr(settings, 'COPYRIGHT_NOTICE_EMAILS', '') or '').split(',') if e.strip()]
+    if not team:
+        team = list(User.objects.filter(is_superuser=True, is_active=True).exclude(email='')
+                    .values_list('email', flat=True))
+    label = notice.get_kind_display()
+    lines = [f'{label} {notice.reference}', '',
+             f'Name: {notice.full_name}', f'Email: {notice.email}', f'Phone: {notice.phone}',
+             f'Address: {notice.address}', f'Acting for: {notice.acting_for or "themselves"}', '']
+    if notice.original_work:
+        lines += ['Original work:', notice.original_work, '']
+    lines += ['HuxNovel link(s):', notice.content_urls, '']
+    if notice.explanation:
+        lines += ['Explanation:', notice.explanation, '']
+    lines += [f'Signed: {notice.signature}', '', 'Review it in Django admin → Copyright notices.']
+    team_msg = '\n'.join(lines)
+    reply = (f'Hi {notice.full_name},\n\nWe received your {label.lower()} ({notice.reference}). '
+             f'Our copyright team reviews notices within 2–5 business days and will contact you at this '
+             f'address if we need more information.\n\nPlease keep this reference for any follow-up.\n\n— HuxNovel')
+
+    def run():
+        log = logging.getLogger(__name__)
+        try:
+            if team:
+                send_mail(f'[HuxNovel] {label} {notice.reference} from {notice.full_name}', team_msg,
+                          from_email=None, recipient_list=team)
+        except Exception as e:
+            log.error('DMCA team email failed for %s: %s', notice.reference, e)
+        try:
+            send_mail(f'We received your {label.lower()} ({notice.reference})', reply,
+                      from_email=None, recipient_list=[notice.email])
+        except Exception as e:
+            log.error('DMCA confirmation email failed for %s: %s', notice.reference, e)
+    if settings.EMAIL_BACKEND.endswith('locmem.EmailBackend'):     # tests: send inline
+        run()
+    else:
+        threading.Thread(target=run, daemon=True).start()
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # AUTH PAGES  (login / register / logout)
 # ══════════════════════════════════════════════════════════════════════════════

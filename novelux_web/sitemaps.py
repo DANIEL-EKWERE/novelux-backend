@@ -68,6 +68,7 @@ class StaticViewSitemap(BaseSitemap):
         ('novelux:cookies',            0.3, 'yearly'),
         ('novelux:content_guidelines', 0.4, 'monthly'),
         ('novelux:copyright_policy',   0.3, 'yearly'),
+        ('novelux:dmca',               0.3, 'yearly'),
     ]
 
     def items(self):

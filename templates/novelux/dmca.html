@@ -1,0 +1,129 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+{% include 'novelux/partials/book_head.html' %}
+<title>{{ og.title }}</title>
+<style>
+.dmca{max-width:760px;margin:0 auto;padding:32px 16px 48px;}
+.crumbs{font-size:13px;color:var(--muted-fg);margin-bottom:14px;display:flex;gap:6px;flex-wrap:wrap;}
+.crumbs a:hover{color:var(--fg);}
+.dmca h1{font-size:28px;line-height:1.2;margin-bottom:8px;}
+.lead{color:var(--muted-fg);margin-bottom:22px;}
+.lead a{color:var(--primary);text-decoration:underline;text-underline-offset:3px;}
+.kinds{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:22px;}
+@media(max-width:560px){.kinds{grid-template-columns:1fr;}}
+.kinds a{display:block;padding:14px;border:1.5px solid var(--border);border-radius:12px;}
+.kinds a.on{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 7%,transparent);}
+.kinds b{display:block;margin-bottom:3px;}
+.kinds span{font-size:13px;color:var(--muted-fg);}
+.card{border:1px solid var(--border);border-radius:12px;background:var(--card);padding:20px;margin-bottom:18px;}
+.card h2{font-size:16px;margin-bottom:12px;}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;}
+@media(max-width:560px){.grid{grid-template-columns:1fr;}}
+label.lbl{display:block;font-size:13px;font-weight:600;margin:12px 0 5px;}
+label.lbl small{font-weight:400;color:var(--muted-fg);}
+input[type=text],input[type=email],input[type=tel],textarea{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--fg);font:inherit;font-size:14px;}
+textarea{min-height:84px;resize:vertical;line-height:1.5;}
+.err{color:hsl(0 70% 48%);font-size:12.5px;margin-top:4px;}
+.form-err{padding:12px 14px;border-radius:10px;background:hsl(0 70% 48% / .08);color:hsl(0 70% 42%);margin-bottom:16px;font-size:14px;}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.5;margin:10px 0;}
+.check input{margin-top:4px;flex-shrink:0;}
+.warn{font-size:13px;color:var(--muted-fg);padding:12px 14px;border-radius:10px;background:var(--muted);margin:14px 0;}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;}
+.done{text-align:center;padding:36px 20px;}
+.done .ref{font-size:22px;font-weight:700;margin:8px 0 12px;letter-spacing:.02em;}
+</style>
+</head>
+<body>
+{% include 'novelux/partials/book_nav.html' %}
+<main class="dmca">
+  <nav class="crumbs"><a href="/">Home</a><span>›</span><a href="{% url 'novelux:copyright_policy' %}">Copyright Policy</a><span>›</span><span>DMCA notice</span></nav>
+
+  {% if sent %}
+  <section class="card done">
+    <h1>Notice received</h1>
+    <p class="lead" style="margin-bottom:4px;">Your reference number is</p>
+    <div class="ref">{{ sent.reference }}</div>
+    <p class="lead">We've emailed a confirmation to <b>{{ sent.email }}</b>. Our copyright team reviews notices within 2–5 business days and will contact you if we need more information.</p>
+    <a class="btn btn-primary" href="{% url 'novelux:copyright_policy' %}">Back to the Copyright Policy</a>
+  </section>
+  {% else %}
+  <h1>Submit a DMCA notice</h1>
+  <p class="lead">Use this form to report content on HuxNovel that infringes your copyright, or to dispute a removal. Read our <a href="{% url 'novelux:copyright_policy' %}#s4">Copyright Policy</a> first — notices missing the required information can't be acted on.</p>
+
+  <div class="kinds">
+    <a href="?type=takedown" class="{% if kind == 'takedown' %}on{% endif %}"><b>Takedown notice</b><span>Your work was copied or posted on HuxNovel without permission.</span></a>
+    <a href="?type=counter" class="{% if kind == 'counter' %}on{% endif %}"><b>Counter-notice</b><span>Your content was removed and you believe it was a mistake.</span></a>
+  </div>
+
+  {% if errors %}<div class="form-err">{% if errors.form %}{{ errors.form }}{% else %}Please fix the highlighted fields below.{% endif %}</div>{% endif %}
+
+  <form method="post" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+
+    <section class="card">
+      <h2>1. Your contact information</h2>
+      <div class="grid">
+        <div><label class="lbl" for="full_name">Full legal name</label><input type="text" id="full_name" name="full_name" maxlength="200" value="{{ values.full_name }}" autocomplete="name">{% if errors.full_name %}<div class="err">{{ errors.full_name }}</div>{% endif %}</div>
+        <div><label class="lbl" for="email">Email</label><input type="email" id="email" name="email" maxlength="254" value="{{ values.email }}" autocomplete="email">{% if errors.email %}<div class="err">{{ errors.email }}</div>{% endif %}</div>
+        <div><label class="lbl" for="phone">Phone number</label><input type="tel" id="phone" name="phone" maxlength="40" value="{{ values.phone }}" autocomplete="tel">{% if errors.phone %}<div class="err">{{ errors.phone }}</div>{% endif %}</div>
+        <div><label class="lbl" for="acting_for">Acting on behalf of <small>(optional)</small></label><input type="text" id="acting_for" name="acting_for" maxlength="200" value="{{ values.acting_for }}" placeholder="Leave empty if you are the owner"></div>
+      </div>
+      <label class="lbl" for="address">Mailing address</label>
+      <textarea id="address" name="address" autocomplete="street-address">{{ values.address }}</textarea>
+      {% if errors.address %}<div class="err">{{ errors.address }}</div>{% endif %}
+    </section>
+
+    <section class="card">
+      {% if kind == 'takedown' %}
+      <h2>2. The work and where it appears</h2>
+      <label class="lbl" for="original_work">Your original work <small>— title, author, ISBN/ASIN if any, or a link to where it can be viewed</small></label>
+      <textarea id="original_work" name="original_work">{{ values.original_work }}</textarea>
+      {% if errors.original_work %}<div class="err">{{ errors.original_work }}</div>{% endif %}
+      <label class="lbl" for="content_urls">Infringing content on HuxNovel <small>— the exact link(s), one per line</small></label>
+      <textarea id="content_urls" name="content_urls" placeholder="https://www.novelux.app/explore/book-name/chapter/3/">{{ values.content_urls }}</textarea>
+      {% if errors.content_urls %}<div class="err">{{ errors.content_urls }}</div>{% endif %}
+      <label class="lbl" for="explanation">Anything else we should know <small>(optional)</small></label>
+      <textarea id="explanation" name="explanation">{{ values.explanation }}</textarea>
+      {% else %}
+      <h2>2. The content that was removed</h2>
+      <label class="lbl" for="content_urls">Where it was on HuxNovel <small>— the link(s) or book title, one per line</small></label>
+      <textarea id="content_urls" name="content_urls" placeholder="https://www.novelux.app/explore/book-name/">{{ values.content_urls }}</textarea>
+      {% if errors.content_urls %}<div class="err">{{ errors.content_urls }}</div>{% endif %}
+      <label class="lbl" for="explanation">Why you believe it was removed by mistake</label>
+      <textarea id="explanation" name="explanation">{{ values.explanation }}</textarea>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>3. Statements and signature</h2>
+      {% if kind == 'takedown' %}
+      <label class="check"><input type="checkbox" name="sworn_good_faith" {% if values.sworn_good_faith %}checked{% endif %}> I have a good faith belief that the use of the material described above is not authorized by the copyright owner, its agent, or the law.</label>
+      <label class="check"><input type="checkbox" name="sworn_accuracy" {% if values.sworn_accuracy %}checked{% endif %}> I swear, under penalty of perjury, that the information in this notice is accurate and that I am the copyright owner or authorized to act on the owner's behalf.</label>
+      {% else %}
+      <label class="check"><input type="checkbox" name="sworn_good_faith" {% if values.sworn_good_faith %}checked{% endif %}> I swear, under penalty of perjury, that I have a good faith belief the content was removed as a result of mistake or misidentification.</label>
+      <label class="check"><input type="checkbox" name="sworn_accuracy" {% if values.sworn_accuracy %}checked{% endif %}> I swear, under penalty of perjury, that the information in this counter-notice is accurate.</label>
+      <label class="check"><input type="checkbox" name="consent_jurisdiction" {% if values.consent_jurisdiction %}checked{% endif %}> I consent to the jurisdiction of the federal court for my district (or, outside the US, any judicial district in which HuxNovel may be found), and I will accept service of process from the person who filed the original notice.</label>
+      {% if errors.consent_jurisdiction %}<div class="err">{{ errors.consent_jurisdiction }}</div>{% endif %}
+      {% endif %}
+      {% if errors.sworn %}<div class="err">{{ errors.sworn }}</div>{% endif %}
+      <label class="lbl" for="signature">Electronic signature <small>— type your full legal name</small></label>
+      <input type="text" id="signature" name="signature" maxlength="200" value="{{ values.signature }}">
+      {% if errors.signature %}<div class="err">{{ errors.signature }}</div>{% endif %}
+      <div class="warn">Submitting a false or misleading notice can make you liable for damages. Only the copyright owner or their authorized representative may submit a takedown notice. {% if kind == 'counter' %}Your counter-notice, including your contact details, will be sent to the person who filed the original notice.{% endif %}</div>
+      <button type="submit" class="btn btn-primary">Submit {% if kind == 'counter' %}counter-notice{% else %}notice{% endif %}</button>
+    </section>
+  </form>
+  {% endif %}
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <span>© HuxNovel (formerly NoveluX)</span>
+    <a href="/explore/">Explore</a><a href="/copyright-policy/">Copyright</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/faq/">Help</a>
+  </div>
+</footer>
+</body>
+</html>

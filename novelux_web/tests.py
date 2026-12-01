@@ -367,3 +367,51 @@ class SeoPagesTests(TestCase):
         self.assertIn('"url": "https://www.novelux.app/"', html)
         self.assertIn('"target": "https://www.novelux.app/explore/?q={search_term_string}"', html)
         self.assertIn('"alternateName": ["NoveluX", "Novelux"]', html)
+
+
+@override_settings(COPYRIGHT_NOTICE_EMAILS='copyright@x.com')
+class DmcaNoticeTests(TestCase):
+    GOOD = {'kind': 'takedown', 'full_name': 'Ada Obi', 'email': 'ada@x.com', 'phone': '+234 800',
+            'address': '1 Marina, Lagos', 'original_work': 'My novel "Moonbound" (ISBN 123)',
+            'content_urls': 'https://www.novelux.app/explore/copied-book/', 'sworn_good_faith': 'on',
+            'sworn_accuracy': 'on', 'signature': 'Ada Obi'}
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()       # the per-connection limit is kept in the cache
+
+    def test_page_loads_in_both_modes(self):
+        self.assertContains(self.client.get('/dmca/'), 'Submit a DMCA notice')
+        self.assertContains(self.client.get('/dmca/?type=counter'), 'consent to the jurisdiction')
+
+    def test_valid_notice_is_saved_and_emailed(self):
+        from django.core import mail
+        from apps.stories.models import CopyrightNotice
+        r = self.client.post('/dmca/', self.GOOD)
+        self.assertContains(r, 'Notice received')
+        n = CopyrightNotice.objects.get()
+        self.assertEqual((n.kind, n.status), ('takedown', 'new'))
+        self.assertContains(r, n.reference)
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ['ada@x.com', 'copyright@x.com'])
+
+    def test_incomplete_notice_is_rejected(self):
+        from apps.stories.models import CopyrightNotice
+        bad = {**self.GOOD, 'sworn_accuracy': '', 'content_urls': 'somewhere else', 'signature': 'A.O.'}
+        r = self.client.post('/dmca/', bad)
+        self.assertEqual(r.status_code, 400)
+        for msg in ('Both statements are required', 'link(s) on HuxNovel', 'exactly as above'):
+            self.assertContains(r, msg, status_code=400)
+        r = self.client.post('/dmca/', {**self.GOOD, 'kind': 'counter'})
+        self.assertContains(r, 'must include this consent', status_code=400)
+        self.assertFalse(CopyrightNotice.objects.exists())
+
+    def test_bots_and_floods_are_stopped(self):
+        from django.core.cache import cache
+        from apps.stories.models import CopyrightNotice
+        cache.clear()
+        self.client.post('/dmca/', {**self.GOOD, 'website': 'spam.example'})
+        self.assertFalse(CopyrightNotice.objects.exists())
+        for _ in range(5):
+            self.client.post('/dmca/', self.GOOD)
+        self.assertEqual(self.client.post('/dmca/', self.GOOD).status_code, 429)
+        self.assertEqual(CopyrightNotice.objects.count(), 5)

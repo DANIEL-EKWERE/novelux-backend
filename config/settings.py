@@ -197,6 +197,9 @@ CANONICAL_BASE = _canonical_site_base()
 # IndexNow (Bing, Yandex…): any 8–128 letters/digits/dashes; served at /<key>.txt
 INDEXNOW_KEY = config('INDEXNOW_KEY', default='')
 
+# Where /dmca/ notices are emailed (comma-separated); superusers when empty
+COPYRIGHT_NOTICE_EMAILS = config('COPYRIGHT_NOTICE_EMAILS', default='copyright@novelux.app')
+
 # cred_path = os.path.join(BASE_DIR, 'novelux-credentials.json')
 
 # cred = credentials.Certificate(cred_path)

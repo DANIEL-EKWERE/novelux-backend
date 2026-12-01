@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .models import (
-    BookRequest, ContentReport, FeaturedAuthor, PlatformSettings, Story, Genre, Tag,
+    BookRequest, ContentReport, CopyrightNotice, FeaturedAuthor, PlatformSettings, Story, Genre, Tag,
     Rating, Bookmark, PromoBanner, ReadingProgress, StoryDailyStats, UserStoryInteraction,
 )
 
@@ -223,3 +223,13 @@ class StoryCoverRequestAdmin(admin.ModelAdmin):
     search_fields   = ['author__username', 'story__title']
     readonly_fields = ['submitted_at', 'reviewed_at', 'author', 'story', 'pending_cover']
     raw_id_fields   = ['reviewed_by']
+
+@admin.register(CopyrightNotice)
+class CopyrightNoticeAdmin(admin.ModelAdmin):
+    list_display  = ('id', 'kind', 'full_name', 'email', 'status', 'created_at')
+    list_filter   = ('kind', 'status')
+    search_fields = ('full_name', 'email', 'content_urls', 'original_work')
+    readonly_fields = ('kind', 'full_name', 'email', 'phone', 'address', 'acting_for', 'original_work',
+                       'content_urls', 'explanation', 'sworn_good_faith', 'sworn_accuracy',
+                       'consent_jurisdiction', 'signature', 'ip_address', 'created_at')
+    fields = readonly_fields[:-2] + ('status', 'staff_notes', 'ip_address', 'created_at')

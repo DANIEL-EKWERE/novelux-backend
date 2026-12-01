@@ -685,6 +685,46 @@ class ContentReport(models.Model):
         return f'Report on "{self.story.title}" — {self.reason} [{self.status}]'
 
 
+class CopyrightNotice(models.Model):
+    """A DMCA takedown notice or counter-notice sent from /dmca/. The fields
+    follow the Copyright Policy's list of what a valid notice must include.
+    Reviewed by the copyright team in Django admin."""
+    KIND_TAKEDOWN, KIND_COUNTER = 'takedown', 'counter'
+    KINDS = [(KIND_TAKEDOWN, 'Takedown notice'), (KIND_COUNTER, 'Counter-notice')]
+    STATUS_CHOICES = [('new', 'New'), ('reviewing', 'Reviewing'), ('removed', 'Content removed'),
+                      ('restored', 'Content restored'), ('rejected', 'Rejected / invalid')]
+
+    kind            = models.CharField(max_length=10, choices=KINDS, default=KIND_TAKEDOWN)
+    full_name       = models.CharField(max_length=200)
+    email           = models.EmailField()
+    phone           = models.CharField(max_length=40)
+    address         = models.TextField(help_text='Mailing address.')
+    acting_for      = models.CharField(max_length=200, blank=True,
+                                       help_text='Copyright owner they represent, if not themselves.')
+    original_work   = models.TextField(blank=True, help_text='Takedown: the original work (title, author, ISBN, link).')
+    content_urls    = models.TextField(help_text='The HuxNovel URL(s) — infringing content, or what was removed.')
+    explanation     = models.TextField(blank=True)
+    sworn_good_faith = models.BooleanField(default=False)
+    sworn_accuracy  = models.BooleanField(default=False)
+    consent_jurisdiction = models.BooleanField(default=False, help_text='Counter-notice only.')
+    signature       = models.CharField(max_length=200, help_text='Typed full name as electronic signature.')
+    status          = models.CharField(max_length=10, choices=STATUS_CHOICES, default='new', db_index=True)
+    staff_notes     = models.TextField(blank=True)
+    ip_address      = models.GenericIPAddressField(null=True, blank=True)
+    created_at      = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'copyright_notices'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.get_kind_display()} #{self.pk} from {self.full_name} [{self.status}]'
+
+    @property
+    def reference(self):
+        return f'DMCA-{self.pk:05d}'
+
+
 class StoryDailyStats(models.Model):
     """Snapshot of per-story engagement metrics for a single calendar day.
     Used to power Daily / Weekly / Monthly ranking endpoints."""

@@ -17,6 +17,7 @@ urlpatterns = [
     path('cookies/',                 views.cookies_page,        name='cookies'),
     path('content-guidelines/',      views.content_guidelines,  name='content_guidelines'),
     path('copyright-policy/',        views.copyright_policy,    name='copyright_policy'),
+    path('dmca/',                    views.dmca_notice,         name='dmca'),
 
     # ── Auth pages ────────────────────────────────────────────────────────────
     path('login/',                                views.login_page,            name='login'),

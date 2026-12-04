@@ -247,3 +247,46 @@ class EngagementPush(models.Model):
 
     def __str__(self):
         return f'{self.user or "guest"} — {self.kind} — {self.sent_at:%Y-%m-%d %H:%M}'
+
+
+class OutreachMessage(models.Model):
+    """An email sent from a staff dashboard (SE, CE, Promotion team, admin) to
+    one person or many. Each recipient gets their own copy; replies go to the
+    sender. Big sends go out in batches (see apps/notifications/outreach.py)."""
+    STATUS_SENDING, STATUS_DONE = 'sending', 'done'
+    STATUS_CHOICES = [(STATUS_SENDING, 'Sending'), (STATUS_DONE, 'Done')]
+
+    sender     = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                   related_name='outreach_messages')
+    subject    = models.CharField(max_length=200)
+    body       = models.TextField(help_text='Plain text; {name} becomes the recipient\'s name.')
+    audience   = models.CharField(max_length=40, help_text='Who it was sent to, e.g. "all_authors".')
+    audience_label = models.CharField(max_length=200, blank=True)
+    status     = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_SENDING, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'outreach_messages'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.subject} ({self.audience_label or self.audience})'
+
+
+class OutreachRecipient(models.Model):
+    STATUS_PENDING, STATUS_SENT, STATUS_FAILED = 'pending', 'sent', 'failed'
+    STATUS_CHOICES = [(STATUS_PENDING, 'Waiting'), ('sending', 'Sending'), (STATUS_SENT, 'Sent'),
+                      (STATUS_FAILED, 'Failed')]
+
+    message = models.ForeignKey(OutreachMessage, on_delete=models.CASCADE, related_name='recipients')
+    user    = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='+')
+    email   = models.EmailField()
+    name    = models.CharField(max_length=150, blank=True)
+    status  = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
+    error   = models.CharField(max_length=300, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'outreach_recipients'

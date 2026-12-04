@@ -448,3 +448,99 @@ class ErrorPagesTests(TestCase):
         self.assertEqual(r.status_code, 500)
         self.assertContains(r, 'Something went wrong', status_code=500)
         self.assertContains(r, 'Try again', status_code=500)
+
+
+class MailRelayTests(TestCase):
+    """deploy/truehost_mail_relay/passenger_wsgi.py (standard-library WSGI app)."""
+
+    def setUp(self):
+        import importlib.util, os, tempfile
+        from pathlib import Path
+        path = Path(__file__).resolve().parent.parent / 'deploy' / 'truehost_mail_relay' / 'passenger_wsgi.py'
+        spec = importlib.util.spec_from_file_location('mail_relay_app', path)
+        self.app = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.app)
+        self.app.COUNTER = os.path.join(tempfile.mkdtemp(), 'sent')
+        self.env = {'RELAY_SECRET': 's' * 32, 'SMTP_PASSWORD': 'pw'}
+        self.sent = []
+        relay = self
+
+        class FakeSMTP:
+            def __init__(self, *a, **k): pass
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def login(self, user, pw): relay.login = (user, pw)
+            def send_message(self, msg, to_addrs=None): relay.sent.append((msg, to_addrs))
+        self.app.smtplib.SMTP_SSL = FakeSMTP
+
+    def call(self, path, body=None, secret=None, method='POST'):
+        import io, json, os
+        from unittest import mock
+        from wsgiref.util import setup_testing_defaults
+        raw = json.dumps(body).encode() if body is not None else b''
+        environ = {'PATH_INFO': path, 'REQUEST_METHOD': method, 'CONTENT_LENGTH': str(len(raw)),
+                   'wsgi.input': io.BytesIO(raw)}
+        if secret:
+            environ['HTTP_AUTHORIZATION'] = f'Bearer {secret}'
+        setup_testing_defaults(environ)
+        out = {}
+        with mock.patch.dict(os.environ, self.env):
+            data = b''.join(self.app.application(environ, lambda s, h: out.update(status=s)))
+        return int(out['status'][:3]), json.loads(data)
+
+    GOOD = {'to': ['ada@x.com'], 'subject': 'Hello', 'text': 'Plain', 'html': '<b>Rich</b>', 'from_name': 'HuxNovel'}
+
+    def test_health_and_auth(self):
+        self.assertEqual(self.call('/mail-relay/health', method='GET'), (200, {'ok': True, 'service': 'huxnovel-mail-relay'}))
+        self.assertEqual(self.call('/mail-relay/send', self.GOOD)[0], 401)
+        self.assertEqual(self.call('/mail-relay/send', self.GOOD, secret='wrong')[0], 401)
+        self.assertEqual(self.sent, [])
+
+    def test_sends_from_the_mailbox_only(self):
+        status, data = self.call('/mail-relay/send', {**self.GOOD, 'from_name': 'Evil\r\nBcc: x@y.com'}, secret='s' * 32)
+        self.assertEqual((status, data['ok']), (200, True))
+        msg, to = self.sent[0]
+        self.assertEqual(to, ['ada@x.com'])
+        self.assertIn('<noreply@novelux.app>', msg['From'])
+        self.assertNotIn('\n', msg['From'])
+        self.assertEqual(self.login, ('noreply@novelux.app', 'pw'))
+        self.assertIn('<b>Rich</b>', msg.as_string())
+
+    def test_rejects_bad_requests_and_floods(self):
+        s = 's' * 32
+        self.assertEqual(self.call('/mail-relay/send', {**self.GOOD, 'to': ['not-an-email']}, secret=s)[0], 400)
+        self.assertEqual(self.call('/mail-relay/send', {**self.GOOD, 'subject': ''}, secret=s)[0], 400)
+        self.app.MAX_PER_HOUR = 2
+        codes = [self.call('/mail-relay/send', self.GOOD, secret=s)[0] for _ in range(3)]
+        self.assertEqual(codes, [200, 200, 429])
+
+
+@override_settings(EMAIL_BACKEND='novelux_web.mail_relay.RelayEmailBackend',
+                   MAIL_RELAY_URL='https://relay.novelux.app/', MAIL_RELAY_SECRET='k' * 32)
+class RelayEmailBackendTests(TestCase):
+    def test_django_email_goes_to_the_relay(self):
+        from unittest import mock
+        from django.core.mail import EmailMultiAlternatives
+        with mock.patch('novelux_web.mail_relay.requests.post',
+                        return_value=SimpleNamespace(status_code=200, text='{"ok":true}')) as post:
+            m = EmailMultiAlternatives('Reset your password', 'Plain body', 'HuxNovel <noreply@novelux.app>',
+                                       ['ada@x.com'], bcc=['log@x.com'], reply_to=['help@novelux.app'])
+            m.attach_alternative('<p>HTML body</p>', 'text/html')
+            m.attach('note.txt', 'hello', 'text/plain')
+            self.assertEqual(m.send(), 1)
+        url, kw = post.call_args.args[0], post.call_args.kwargs
+        self.assertEqual(url, 'https://relay.novelux.app/send')
+        self.assertEqual(kw['headers']['Authorization'], 'Bearer ' + 'k' * 32)
+        p = kw['json']
+        self.assertEqual(p['to'], ['ada@x.com', 'log@x.com'])
+        self.assertEqual((p['text'], p['html'], p['from_name']), ('Plain body', '<p>HTML body</p>', 'HuxNovel'))
+        self.assertEqual(p['attachments'][0]['filename'], 'note.txt')
+
+    def test_failures_are_reported(self):
+        from unittest import mock
+        from django.core.mail import send_mail
+        with mock.patch('novelux_web.mail_relay.requests.post',
+                        return_value=SimpleNamespace(status_code=502, text='mailbox login failed')):
+            with self.assertRaises(RuntimeError):
+                send_mail('Hi', 'Body', None, ['ada@x.com'])
+            self.assertEqual(send_mail('Hi', 'Body', None, ['ada@x.com'], fail_silently=True), 0)

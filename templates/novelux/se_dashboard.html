@@ -318,6 +318,7 @@ html.dark .brd{color:hsl(0 70% 65%);}
     {% endcomment %}
     <span class="nlbl">Account</span>
     <button class="nbtn" onclick="openBenefitsShare({code:'{{ editor.editor_code|default:''|escapejs }}'})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>Share author benefits</button>
+    <button class="nbtn" onclick="openOutreach()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>Send email</button>
     <a class="nbtn" href="/social/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>Social posting ↗</a>
     {% comment "PROMO-DISABLED (B): sidebar link to /promotions/ (in-app pop-ups & pushes) — promotions now belong to the Promotion team. See docs/se_dashboard_promotions_disabled.md to restore." %}
     <a class="nbtn" href="/promotions/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 7h6M9 11h6"/><path d="M12 17h.01"/></svg>App promotions ↗</a>
@@ -4460,5 +4461,6 @@ async function submitPromoRequest() {
 <script src="{% static 'novelux/js/contract_templates.js' %}"></script>
 <script src="{% static 'novelux/js/keep_place.js' %}"></script>
 <script src="{% static 'novelux/js/share_benefits.js' %}"></script>
+<script src="{% static 'novelux/js/outreach.js' %}"></script>
 </body>
 </html>

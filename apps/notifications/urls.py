@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import outreach, views
 from .views import RegisterTokenView, AdminSendNotificationView
 
 urlpatterns = [
@@ -12,4 +12,9 @@ urlpatterns = [
     # path('',                    ...,                           name='list'),
     path('register-token/',     RegisterTokenView.as_view(),  name='register-token'),
     path('admin/send/',         AdminSendNotificationView.as_view(), name='admin-send'),
+    # Staff email to one person or many (SE / CE / Promotion dashboards)
+    path('outreach/people/',              outreach.people),
+    path('outreach/preview/',             outreach.preview),
+    path('outreach/messages/',            outreach.messages),
+    path('outreach/messages/<int:pk>/',   outreach.message_detail),
 ]

@@ -568,6 +568,15 @@ ANYMAIL = {
 
 DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="HuxNovel <ekweredaniel8@gmail.com>")
 
+# Truehost mail relay: when both are set, every email goes through it and is
+# sent from noreply@novelux.app (see docs/truehost_mail_relay.md). Otherwise
+# Brevo (above) keeps sending as before.
+MAIL_RELAY_URL = config('MAIL_RELAY_URL', default='')
+MAIL_RELAY_SECRET = config('MAIL_RELAY_SECRET', default='')
+if MAIL_RELAY_URL and MAIL_RELAY_SECRET:
+    EMAIL_BACKEND = 'novelux_web.mail_relay.RelayEmailBackend'
+    DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='HuxNovel <noreply@novelux.app>')
+
 # Optional: Set a reply-to configuration if your business logic demands it
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
 # # Add these lines anywhere in settings.py

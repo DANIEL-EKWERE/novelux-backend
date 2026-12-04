@@ -259,3 +259,102 @@ class BookPushImageTests(TestCase):
         self.assertIn('Spare Luna', title)
         self.assertEqual(data['slug'], 'luna')
         self.assertIn('luna', image)
+
+
+from django.test import override_settings as _override
+
+
+@_override(DEFAULT_FROM_EMAIL='HuxNovel <noreply@novelux.app>')
+class OutreachEmailTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIClient
+        from apps.editorial.models import AuthorEditorLink
+        U = get_user_model()
+        self.se = U.objects.create_user(email='kay@novelux.app', username='kay', password='x', role='se',
+                                        first_name='Kay', last_name='O')
+        self.ce = U.objects.create_user(email='ce@x.com', username='ce', password='x', role='ce')
+        self.promo = U.objects.create_user(email='p@x.com', username='tola', password='x', role='promo')
+        self.reader = U.objects.create_user(email='r@x.com', username='reader1', password='x')
+        self.mine = U.objects.create_user(email='mine@x.com', username='amaka', password='x', role='author')
+        self.other = U.objects.create_user(email='other@x.com', username='bayo', password='x', role='author')
+        U.objects.create_user(email='banned@x.com', username='bad', password='x', role='author', is_banned=True)
+        AuthorEditorLink.objects.create(author=self.mine, assigned_se=self.se)
+        self.c = APIClient()
+
+    def send(self, user, **data):
+        self.c.force_authenticate(user)
+        return self.c.post('/api/notifications/outreach/messages/',
+                           {'subject': 'Hello from HuxNovel', 'body': 'Hi {name}, thanks for writing!', **data}, format='json')
+
+    def test_only_staff_can_send(self):
+        self.assertEqual(self.send(self.reader, audience='emails', emails='a@b.com').status_code, 403)
+        self.assertEqual(self.send(self.mine, audience='emails', emails='a@b.com').status_code, 403)
+        for u in (self.se, self.ce, self.promo):
+            self.assertEqual(self.send(u, audience='emails', emails='a@b.com').status_code, 201)
+
+    def test_single_email_to_anyone_personal_with_reply_to_sender(self):
+        from django.core import mail
+        r = self.send(self.se, audience='emails', emails='stranger@gmail.com, mine@x.com')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(len(mail.outbox), 2)                          # one copy each, never shared
+        by_to = {m.to[0]: m for m in mail.outbox}
+        self.assertIn('Hi amaka', by_to['mine@x.com'].body)            # known user: their name
+        self.assertIn('Hi there', by_to['stranger@gmail.com'].body)    # no account: neutral
+        m = by_to['mine@x.com']
+        self.assertEqual(m.reply_to, ['kay@novelux.app'])
+        self.assertIn('Kay O via HuxNovel', m.from_email)
+        self.assertIn('<noreply@novelux.app>', m.from_email)
+        self.assertIn('Senior Editor', m.body)
+        self.assertIn('text/html', [t for _, t in m.alternatives])
+        bad = self.send(self.se, audience='emails', emails='nope, also bad')
+        self.assertEqual(bad.status_code, 400)
+
+    def test_groups_and_banned_users(self):
+        from django.core import mail
+        self.c.force_authenticate(self.se)
+        count = lambda aud: self.c.post('/api/notifications/outreach/preview/', {'audience': aud}, format='json').data['count']
+        self.assertEqual(count('my_authors'), 1)
+        self.assertEqual(count('all_authors'), 2)            # the banned author is left out
+        self.c.force_authenticate(self.promo)
+        self.assertEqual(count('my_authors'), 0)             # only an SE has "my authors"
+        self.send(self.se, audience='users', user_ids=[self.other.pk, self.reader.pk])
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ['other@x.com', 'r@x.com'])
+
+    def test_big_sends_go_out_in_batches_once(self):
+        from unittest import mock
+        from django.core import mail
+        from . import outreach
+        from .models import OutreachMessage
+        with mock.patch.object(outreach, 'BATCH', 1):
+            r = self.send(self.ce, audience='all_users')
+        self.assertIn('in batches', r.data['detail'])
+        self.assertEqual(len(mail.outbox), 1)
+        outreach.send_pending()
+        outreach.send_pending()
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ['mine@x.com', 'other@x.com', 'r@x.com'])
+        self.assertEqual(OutreachMessage.objects.get().status, 'done')
+
+    def test_history_own_for_se_everyone_for_ce(self):
+        self.send(self.se, audience='emails', emails='a@b.com')
+        self.send(self.promo, audience='emails', emails='c@d.com')
+        self.c.force_authenticate(self.se)
+        d = self.c.get('/api/notifications/outreach/messages/').data
+        self.assertEqual(len(d['results']), 1)
+        self.assertIn('my_authors', [a['key'] for a in d['audiences']])
+        self.c.force_authenticate(self.ce)
+        d = self.c.get('/api/notifications/outreach/messages/').data
+        self.assertEqual(len(d['results']), 2)
+        self.assertNotIn('my_authors', [a['key'] for a in d['audiences']])
+        detail = self.c.get(f"/api/notifications/outreach/messages/{d['results'][0]['id']}/").data
+        self.assertEqual(detail['recipients'][0]['status'], 'sent')
+
+    def test_hourly_limit_pauses_instead_of_failing(self):
+        from unittest import mock
+        from . import outreach
+        from .models import OutreachRecipient
+        with mock.patch.object(outreach, '_send_one', side_effect=RuntimeError('relay said 429: hourly limit reached')):
+            self.send(self.ce, audience='emails', emails='a@b.com, c@d.com')
+        self.assertEqual(set(OutreachRecipient.objects.values_list('status', flat=True)), {'pending'})
+        outreach.send_pending()                       # limit gone: they go out
+        self.assertEqual(set(OutreachRecipient.objects.values_list('status', flat=True)), {'sent'})

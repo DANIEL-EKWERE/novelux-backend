@@ -32,6 +32,7 @@ Disallow: /my-books/
 Disallow: /book-request/
 Disallow: /newsletter/
 Disallow: /master/
+Disallow: /investor/
 Disallow: /social/
 Disallow: /promotions/
 Disallow: /promotion/

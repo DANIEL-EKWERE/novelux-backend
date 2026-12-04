@@ -796,6 +796,7 @@ class User(AbstractUser):
     ROLE_SE     = 'se'   # Senior Editor — reviews chapters, quality control
     ROLE_CE     = 'ce'   # Chief Editor — head of editorial, sends contracts
     ROLE_PROMO  = 'promo'  # Promotion team — shelves, campaigns, promotion requests
+    ROLE_INVESTOR = 'investor'  # Read-only investor dashboard (totals and trends, no personal data)
     ROLE_CHOICES = [
         (ROLE_READER, 'Reader'),
         (ROLE_AUTHOR, 'Author'),
@@ -803,6 +804,7 @@ class User(AbstractUser):
         (ROLE_SE,     'Senior Editor'),
         (ROLE_CE,     'Chief Editor'),
         (ROLE_PROMO,  'Promotion Team'),
+        (ROLE_INVESTOR, 'Investor'),
     ]
 
     email       = models.EmailField(unique=True)

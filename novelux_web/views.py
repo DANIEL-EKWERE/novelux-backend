@@ -2612,6 +2612,8 @@ def _home_for(user):
         return '/editorial/ce/'
     if user.role == 'promo':
         return '/promotion/'
+    if user.role == 'investor':
+        return '/investor/'
     if user.role == 'author':
         return '/dashboard/'
     if user.is_superuser or user.role == 'admin':
@@ -2643,6 +2645,10 @@ def _safe_next(user, next_url):
         return home
     if path.startswith('/dashboard') and user.role != 'author':
         return home
+    if path.startswith('/investor') and not (user.role == 'investor' or user.is_superuser or user.role == 'admin'):
+        return home
+    if user.role == 'investor' and not path.startswith('/investor'):
+        return home         # investors only have the investor dashboard
     return next_url
 
 
@@ -4226,6 +4232,21 @@ def master_dashboard(request):
         'access_token': _jwt_from_request(request),
         'api_url': _get_api_base(request),
         'me': user,
+    })
+
+
+def investor_dashboard(request):
+    """/investor/ — read-only totals and trends for investors (and admins)."""
+    user = _user_from_request(request)
+    if user is None:
+        return redirect(f'/login/?next={request.path}')
+    if not (user.is_superuser or user.role in ('admin', 'investor')):
+        return redirect(_home_for(user))
+    return render(request, 'novelux/investor_dashboard.html', {
+        'access_token': _jwt_from_request(request),
+        'api_url': _get_api_base(request),
+        'me': user,
+        'is_admin': user.is_superuser or user.role == 'admin',
     })
 
 

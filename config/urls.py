@@ -61,6 +61,7 @@ urlpatterns = [
     path('api/editorial/',    include('apps.editorial.urls')),  # AE/SE/CE editorial workflow
     path('api/blog/',         include('apps.blog.urls')),       # SE-authored blog / learning content
     path('api/master/',       include('apps.analytics.urls')),  # owner's master dashboard (admins only)
+    path('api/investor/',     include('apps.analytics.investor_urls')),  # investor dashboard (read-only totals)
     path('api/social/',       include('apps.social.urls')),
     path('api/promos/',       include('apps.promos.urls')),
     path('api/promotion/',    include('apps.promotion.urls')),  # Promotion team dashboard API     # book promotions on app open     # team posting to social media

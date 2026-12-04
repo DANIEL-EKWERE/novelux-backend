@@ -47,6 +47,7 @@ urlpatterns = [
     # ── Owner's master dashboard (superusers / admins) ───────────────────────
     path('master/',                  views.master_dashboard,      name='master_dashboard'),
     path('master/token/',            views.master_token,          name='master_token'),
+    path('investor/',                views.investor_dashboard,    name='investor_dashboard'),
     path('social/',                  views.social_dashboard,      name='social_dashboard'),
     path('promotions/',              views.promos_dashboard,      name='promos_dashboard'),
     path('promotion/',               views.promotion_dashboard,   name='promotion_dashboard'),

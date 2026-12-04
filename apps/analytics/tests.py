@@ -232,3 +232,152 @@ class InlineTaskTests(TestCase):
                 mock.patch('django.db.connection.close'):
             self.assertIsNone(notify_followers_new_chapter.delay(999999))  # unknown chapter → task just returns
         self.assertEqual(started, ['task:apps.notifications.tasks.notify_followers_new_chapter'])
+
+
+@override_settings(STORE_FEE_RATE=0.15, GIFT_AUTHOR_SHARE=0.15)
+class InvestorDashboardTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        from apps.coins.models import Purchase
+        from apps.stories.models import Story
+        cache.clear()
+        U = get_user_model()
+        self.investor = U.objects.create_user(email='inv@x.com', username='inv', password='x', role='investor')
+        self.reader = U.objects.create_user(email='ada@secret.com', username='ada_private', password='x')
+        author = U.objects.create_user(email='a@x.com', username='amaka', password='x', role='author')
+        Story.objects.create(author=author, title='Spare Luna', slug='spare-luna', status='ongoing')
+        now = timezone.now()
+        PageVisit.objects.create(user=self.reader, path='/api/chapters/spare-luna/chapters/1/', ip_address='1.1.1.1',
+                                 country='Nigeria', referrer='https://www.google.com/')
+        PageVisit.objects.create(user=None, path='/explore/spare-luna/', ip_address='2.2.2.2',
+                                 referrer='https://www.facebook.com/')
+        Purchase.objects.create(user=self.reader, purchase_type=Purchase.TYPE_COIN_PACK, amount_paid_usd='10.00',
+                                status=Purchase.STATUS_COMPLETED, completed_at=now)
+        Purchase.objects.create(user=self.reader, purchase_type=Purchase.TYPE_SUBSCRIPTION, amount_paid_usd='5.00',
+                                status=Purchase.STATUS_COMPLETED, completed_at=now)
+        self.c = APIClient()
+
+    def test_only_investors_and_admins(self):
+        self.c.force_authenticate(self.reader)
+        self.assertEqual(self.c.get('/api/investor/summary/').status_code, 403)
+        self.c.force_authenticate(self.investor)
+        self.assertEqual(self.c.get('/api/investor/summary/').status_code, 200)
+
+    def test_numbers_add_up_and_no_personal_data(self):
+        import json
+        self.c.force_authenticate(self.investor)
+        d = self.c.get('/api/investor/summary/?months=6').data
+        self.assertEqual(len(d['monthly']), 6)
+        this = d['monthly'][-1]
+        self.assertEqual((this['revenue_coins'], this['revenue_vip'], this['revenue_gross']), (10.0, 5.0, 15.0))
+        self.assertEqual(this['store_fees'], 2.25)
+        self.assertEqual(this['revenue_net'], 12.75)
+        self.assertEqual(d['headline']['paying_users'], 1)
+        self.assertEqual(d['money']['funnel'][3], {'step': 'First purchase', 'value': 1})
+        self.assertEqual({s['name'] for s in d['growth']['sources']}, {'Social'})   # app calls have no referrer
+        for section in ('headline', 'growth', 'retention', 'engagement', 'money', 'content', 'efficiency', 'updates'):
+            self.assertIn(section, d)
+        blob = json.dumps(d, default=str)
+        self.assertNotIn('ada@secret.com', blob)
+        self.assertNotIn('ada_private', blob)
+
+    def test_marketing_spend_gives_cac(self):
+        from .models import MarketingSpend
+        MarketingSpend.objects.create(month=timezone.localdate(), channel='meta_ads', amount_usd='30.00')
+        self.c.force_authenticate(self.investor)
+        f = self.c.get('/api/investor/summary/?refresh=1').data['efficiency']
+        self.assertTrue(f['has_spend'])
+        self.assertEqual(f['blended_cac'], 10.0)           # $30 ÷ 3 sign-ups this month
+
+    def test_csv_export(self):
+        self.c.force_authenticate(self.investor)
+        r = self.c.get('/api/investor/export.csv?months=3')
+        self.assertEqual(r['Content-Type'], 'text/csv')
+        lines = r.content.decode().strip().splitlines()
+        self.assertEqual(len(lines), 4)
+        self.assertTrue(lines[0].startswith('Month,Signups'))
+
+    def test_page_and_sign_in_routing(self):
+        from unittest import mock
+        from novelux_web.views import _home_for, _safe_next
+        self.assertEqual(_home_for(self.investor), '/investor/')
+        self.assertEqual(_safe_next(self.investor, '/master/'), '/investor/')
+        self.assertEqual(_safe_next(self.reader, '/investor/'), _home_for(self.reader))
+        with mock.patch('novelux_web.views._user_from_request', return_value=self.investor), \
+                mock.patch('novelux_web.views._jwt_from_request', return_value='t'):
+            r = self.client.get('/investor/')
+        self.assertContains(r, 'investor overview')
+        with mock.patch('novelux_web.views._user_from_request', return_value=self.reader):
+            self.assertEqual(self.client.get('/investor/').status_code, 302)
+
+
+@override_settings(STORE_FEE_RATE=0.15, GIFT_AUTHOR_SHARE=0.15)
+class InvestorReturnsTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        from apps.coins.models import Purchase
+        from .models import CompanyExpense, InvestorStake
+        cache.clear()
+        U = get_user_model()
+        self.admin = U.objects.create_user(email='ad@x.com', username='boss', password='x', role='admin')
+        self.inv = U.objects.create_user(email='inv@x.com', username='inv', password='x', role='investor')
+        self.other = U.objects.create_user(email='o@x.com', username='other', password='x', role='investor')
+        reader = U.objects.create_user(email='r@x.com', username='r', password='x')
+        today = timezone.localdate()
+        # This month: $100 gross → $15 fees → $85 net − $45 costs = $40 profit
+        Purchase.objects.create(user=reader, purchase_type=Purchase.TYPE_COIN_PACK, amount_paid_usd='100.00',
+                                status=Purchase.STATUS_COMPLETED, completed_at=timezone.now())
+        CompanyExpense.objects.create(month=today, category='editor_pay', amount_usd='45.00')
+        # Last month: no revenue, $20 costs = −$20 profit
+        last = (today.replace(day=1) - timedelta(days=1))
+        CompanyExpense.objects.create(month=last, category='hosting', amount_usd='20.00')
+        self.stake = InvestorStake.objects.create(investor=self.inv, percentage='10.00', start_date=last)
+        InvestorStake.objects.create(investor=self.other, percentage='5.00', start_date=last, show_breakdown=False)
+        self.c = APIClient()
+
+    def mine(self):
+        self.c.force_authenticate(self.inv)
+        return self.c.get('/api/investor/returns/').data
+
+    def test_gain_after_everything_with_negative_losses_by_default(self):
+        d = self.mine()
+        self.assertEqual(d['mode'], 'investor')
+        self.assertEqual(len(d['stakes']), 1)                       # only their own stake
+        st = d['stakes'][0]
+        self.assertEqual([m['profit'] for m in st['months']], [-20.0, 40.0])
+        self.assertEqual([m['gain'] for m in st['months']], [-2.0, 4.0])
+        self.assertEqual((st['total_gain'], st['this_month'], st['owed']), (2.0, 4.0, 2.0))
+        self.assertIn('expenses_by_category', st['months'][1])     # full breakdown by default
+
+    def test_loss_months_as_zero_and_hidden_breakdown(self):
+        self.stake.loss_handling = 'zero'
+        self.stake.show_breakdown = False
+        self.stake.save()
+        st = self.mine()['stakes'][0]
+        self.assertEqual([m['gain'] for m in st['months']], [0.0, 4.0])
+        self.assertEqual(st['total_gain'], 4.0)
+        self.assertNotIn('gross', st['months'][0])
+        self.assertNotIn('expenses_by_category', st['months'][0])
+
+    def test_admin_manages_stakes_and_payouts(self):
+        self.c.force_authenticate(self.admin)
+        d = self.c.get('/api/investor/returns/').data
+        self.assertEqual((d['mode'], d['active_percentage'], d['over_allocated']), ('admin', 15.0, False))
+        sid = self.stake.pk
+        self.assertEqual(self.c.patch(f'/api/investor/stakes/{sid}/', {'percentage': '96'}, format='json').status_code, 200)
+        self.assertTrue(self.c.get('/api/investor/returns/').data['over_allocated'])       # 96 + 5 > 100
+        self.assertEqual(self.c.post(f'/api/investor/stakes/{sid}/payouts/',
+                                     {'amount_usd': '1.50', 'date': str(timezone.localdate())}, format='json').status_code, 201)
+        prev = self.c.get(f'/api/investor/returns/?stake={sid}').data
+        self.assertEqual(prev['mode'], 'preview')
+        self.assertEqual(prev['stakes'][0]['paid'], 1.5)
+        r = self.c.post('/api/investor/stakes/', {'investor_id': self.other.pk, 'percentage': '150',
+                                                  'start_date': '2026-01-01'}, format='json')
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.c.delete(f'/api/investor/stakes/{sid}/').status_code, 200)
+
+    def test_investors_cannot_manage_stakes(self):
+        self.c.force_authenticate(self.inv)
+        self.assertEqual(self.c.patch(f'/api/investor/stakes/{self.stake.pk}/', {'percentage': '50'},
+                                      format='json').status_code, 403)
+        self.assertEqual(self.c.get(f'/api/investor/returns/?stake={self.stake.pk + 1}').data['mode'], 'investor')

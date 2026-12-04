@@ -1,0 +1,513 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+<script>(function(){try{var t=localStorage.getItem('nux_theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');document.documentElement.classList.toggle('dark',t==='dark');}catch(e){}})()</script>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<meta name="robots" content="noindex,nofollow">
+<meta name="nux-token" content="{{ access_token }}">
+<meta name="nux-api" content="{{ api_url|default:'/api' }}">
+<link rel="icon" type="image/png" href="{% static 'novelux/images/favicon_circle.png' %}">
+<title>Investor dashboard – HuxNovel</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f7f5f2;--card:#fff;--fg:#1b1714;--muted:#f1ede8;--muted-fg:#76695e;--border:#e8e1d9;--primary:hsl(14 62% 40%);
+  --up:hsl(142 55% 34%);--down:hsl(0 65% 46%);--c2:hsl(210 60% 48%);--c3:hsl(142 45% 40%);--c4:hsl(38 85% 48%);--c5:hsl(270 45% 55%);}
+html.dark{--bg:#0d0d0f;--card:#16161a;--fg:#ececec;--muted:#1f1f24;--muted-fg:#9a9aa2;--border:#2a2a30;--primary:hsl(14 70% 58%);
+  --up:hsl(142 55% 55%);--down:hsl(0 70% 62%);--c2:hsl(210 70% 62%);--c3:hsl(142 50% 52%);--c4:hsl(38 90% 58%);--c5:hsl(270 55% 68%);}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Geist',system-ui,sans-serif;font-size:14px;background:var(--bg);color:var(--fg);line-height:1.5;}
+button,select{font-family:inherit;font-size:inherit;color:inherit;}
+a{color:inherit;}
+.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--border);}
+.top .in{max-width:1240px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;text-decoration:none;}
+.brand img{width:28px;height:28px;border-radius:7px;}
+.brand span{color:var(--muted-fg);font-weight:500;}
+.ctl{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+.seg{display:flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--card);}
+.seg button{border:none;background:none;padding:6px 11px;cursor:pointer;font-size:13px;color:var(--muted-fg);}
+.seg button.on{background:var(--primary);color:#fff;}
+.btn{border:1px solid var(--border);background:var(--card);border-radius:9px;padding:6px 12px;cursor:pointer;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;}
+.btn:hover{border-color:var(--primary);}
+.tabs{max-width:1240px;margin:0 auto;padding:0 16px 8px;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;}
+.tabs a{white-space:nowrap;font-size:13px;padding:5px 10px;border-radius:7px;color:var(--muted-fg);text-decoration:none;}
+.tabs a:hover,.tabs a.on{background:var(--muted);color:var(--fg);}
+main{max-width:1240px;margin:0 auto;padding:20px 16px 60px;}
+.intro{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:18px;}
+.intro h1{font-size:24px;letter-spacing:-.02em;}
+.intro p{color:var(--muted-fg);font-size:13px;}
+section{scroll-margin-top:110px;margin-bottom:34px;}
+section>h2{font-size:18px;margin-bottom:4px;letter-spacing:-.01em;}
+section>.lead{color:var(--muted-fg);font-size:13px;margin-bottom:14px;}
+.grid{display:grid;gap:12px;}
+.kpis{grid-template-columns:repeat(5,1fr);}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr);}}
+@media(max-width:640px){.kpis{grid-template-columns:repeat(2,1fr);}}
+.two{grid-template-columns:1fr 1fr;}
+.three{grid-template-columns:repeat(3,1fr);}
+.four{grid-template-columns:repeat(4,1fr);}
+@media(max-width:900px){.two,.three{grid-template-columns:1fr;}.four{grid-template-columns:repeat(2,1fr);}}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;min-width:0;break-inside:avoid;}
+.card h3{font-size:14px;margin-bottom:10px;display:flex;justify-content:space-between;gap:8px;align-items:baseline;}
+.card h3 .sub{font-weight:400;font-size:12px;color:var(--muted-fg);}
+.kpi .l{font-size:12px;color:var(--muted-fg);margin-bottom:4px;}
+.kpi .v{font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.15;}
+.kpi .s{font-size:12px;color:var(--muted-fg);margin-top:4px;}
+.kpi.hl{border-color:color-mix(in srgb,var(--primary) 45%,var(--border));}
+.up{color:var(--up);font-weight:600;}.down{color:var(--down);font-weight:600;}
+.chart{position:relative;height:260px;}
+.chart.sm{height:210px;}
+table{width:100%;border-collapse:collapse;font-size:13px;}
+th,td{padding:7px 8px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap;}
+th{font-size:12px;color:var(--muted-fg);font-weight:500;}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;}
+.scroll{overflow-x:auto;}
+.heat td.c{text-align:center;font-variant-numeric:tabular-nums;border-radius:4px;}
+.bar{height:8px;background:var(--muted);border-radius:4px;overflow:hidden;}
+.bar i{display:block;height:100%;background:var(--primary);border-radius:4px;}
+.list-row{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:4px;}
+.empty{color:var(--muted-fg);font-size:13px;padding:18px;text-align:center;}
+.timeline{position:relative;padding-left:18px;}
+.timeline::before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:2px;background:var(--border);}
+.ev{position:relative;margin-bottom:16px;}
+.ev::before{content:"";position:absolute;left:-17px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--primary);}
+.ev .d{font-size:12px;color:var(--muted-fg);}
+.ev .k{font-size:11px;padding:1px 7px;border-radius:10px;background:var(--muted);margin-left:6px;}
+.ev b{display:block;margin:2px 0;}
+.ev p{color:var(--muted-fg);font-size:13px;white-space:pre-line;}
+.note{font-size:12px;color:var(--muted-fg);margin-top:8px;}
+dl.defs{display:grid;grid-template-columns:200px 1fr;gap:6px 14px;font-size:13px;}
+dl.defs dt{font-weight:600;}dl.defs dd{color:var(--muted-fg);}
+@media(max-width:640px){dl.defs{grid-template-columns:1fr;}}
+.loading{padding:60px;text-align:center;color:var(--muted-fg);}
+.print-only{display:none;}
+.neg{color:var(--down);}
+.warn{padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--down) 10%,transparent);color:var(--down);font-size:13px;margin-bottom:12px;}
+.form{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;align-items:end;}
+@media(max-width:900px){.form{grid-template-columns:1fr 1fr;}}
+.form label{font-size:12px;color:var(--muted-fg);display:block;margin-bottom:3px;}
+.inp{width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--fg);font:inherit;font-size:13px;}
+td .inp{width:auto;min-width:80px;}
+.btn.p{background:var(--primary);border-color:var(--primary);color:#fff;}
+.btn.sm{padding:4px 9px;font-size:12px;}
+.btn.danger{color:var(--down);}
+.pill{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--muted);color:var(--muted-fg);}
+@media print{
+  :root,html.dark{--bg:#fff;--card:#fff;--fg:#111;--muted:#f2f2f2;--muted-fg:#555;--border:#ddd;}
+  body{font-size:11px;} .top,.no-print{display:none!important;} .print-only{display:block;}
+  main{padding:0;max-width:none;} section{break-inside:auto;margin-bottom:18px;} .card{break-inside:avoid;}
+  .chart{height:200px;} .chart.sm{height:170px;}
+}
+</style>
+</head>
+<body>
+<header class="top no-print">
+  <div class="in">
+    <a class="brand" href="/investor/"><img src="{% static 'novelux/images/logo.png' %}" alt="">HuxNovel <span>· Investor dashboard</span></a>
+    <div class="ctl">
+      <div class="seg" id="period">
+        <button data-m="3">3 mo</button><button data-m="6">6 mo</button><button data-m="12">12 mo</button><button data-m="24">24 mo</button>
+      </div>
+      <button class="btn" id="csvBtn" title="Monthly numbers as a spreadsheet">⬇ CSV</button>
+      <button class="btn" onclick="window.print()" title="Save this page as a PDF">⬇ PDF</button>
+      <button class="btn" id="refreshBtn" title="Refresh">↻</button>
+      <button class="btn" id="themeBtn" title="Light / dark">◐</button>
+      {% if is_admin %}<a class="btn" href="/master/">Master</a>{% endif %}
+      <a class="btn" href="/logout/">Sign out</a>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <a href="#returns" id="returnsTab">{% if is_admin %}Investor stakes{% else %}My return{% endif %}</a><a href="#headline">Headline</a><a href="#growth">Growth</a><a href="#retention">Retention</a><a href="#engagement">Engagement</a>
+    <a href="#money">Money</a><a href="#content">Content</a><a href="#efficiency">Efficiency</a><a href="#updates">Updates</a><a href="#definitions">Definitions</a>
+  </nav>
+</header>
+
+<main>
+  <div class="intro">
+    <div><h1>HuxNovel — investor overview</h1><p id="asof">Loading…</p></div>
+    <p class="print-only" id="printPeriod"></p>
+  </div>
+  <section id="returns"><div id="returnsApp"><div class="loading">Loading…</div></div></section>
+  <div id="app"><div class="loading">Loading the numbers…</div></div>
+</main>
+
+<script>
+const IS_ADMIN = {{ is_admin|yesno:'true,false' }};   // admins see links to add data in admin
+const API = {
+  token: document.querySelector('meta[name="nux-token"]').content,
+  base: document.querySelector('meta[name="nux-api"]').content || '/api',
+  async raw(path, retry = true) {
+    const r = await fetch(this.base + path, { headers: { Authorization: 'Bearer ' + this.token } });
+    if (r.status === 401 && retry) {
+      const t = await fetch('/master/token/', { credentials: 'same-origin' });
+      if (t.ok) { this.token = (await t.json()).access; return this.raw(path, false); }
+    }
+    if (!r.ok) throw (await r.json().catch(() => ({ detail: 'Could not load the dashboard.' })));
+    return r;
+  },
+  async get(path) { return (await this.raw(path)).json(); },
+};
+const $ = s => document.querySelector(s);
+const E = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const N = v => Number(v || 0).toLocaleString();
+const USD = (v, d = 0) => '$' + Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+const PCT = (v, d = 1) => (Number(v || 0) * 100).toFixed(d) + '%';
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const chg = c => c === null || c === undefined ? '<span class="muted">— no prior data</span>'
+  : `<span class="${c >= 0 ? 'up' : 'down'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c * 100).toFixed(1)}%</span> vs previous 30 days`;
+
+let months = Number(localStorage.getItem('inv_months')) || 12, D = null;
+const charts = {};
+function chart(id, type, labels, datasets, opts = {}) {
+  charts[id]?.destroy();
+  const el = document.getElementById(id); if (!el) return;
+  const pal = [css('--primary'), css('--c2'), css('--c3'), css('--c4'), css('--c5'), '#999'];
+  datasets.forEach((d, i) => {
+    const c = d.color || pal[i % pal.length];
+    if (type === 'doughnut') { d.backgroundColor = pal; d.borderWidth = 0; return; }
+    const t = d.type || type;
+    d.borderColor = Array.isArray(d.backgroundColor) ? d.backgroundColor : c;
+    if (!d.backgroundColor) d.backgroundColor = t === 'line' ? c.replace(')', ' / 12%)') : c;   // keep per-bar colours (e.g. red losses)
+    if (t === 'line') { d.tension = .3; d.pointRadius = 2; d.borderWidth = 2; d.fill = d.fill ?? false; }
+  });
+  const fg = css('--muted-fg'), grid = css('--border');
+  charts[id] = new Chart(el, {
+    type, data: { labels, datasets },
+    options: Object.assign({
+      responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { display: datasets.length > 1 || type === 'doughnut', position: type === 'doughnut' ? 'right' : 'top',
+                           labels: { color: fg, boxWidth: 10, font: { family: 'Geist' } } } },
+      scales: type === 'doughnut' ? {} : {
+        x: { stacked: !!opts.stacked, grid: { display: false }, ticks: { color: fg, font: { size: 11 } } },
+        y: { stacked: !!opts.stacked, grid: { color: grid }, ticks: { color: fg, font: { size: 11 } }, beginAtZero: true },
+      },
+    }, opts.options || {}),
+  });
+}
+const kpi = (l, v, s, hl) => `<div class="card kpi${hl ? ' hl' : ''}"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+const barList = (rows, label, val, fmt = N) => { const max = Math.max(1, ...rows.map(val)); return rows.map(r =>
+  `<div style="margin-bottom:9px;"><div class="list-row"><span>${label(r)}</span><b>${fmt(val(r))}</b></div><div class="bar"><i style="width:${(val(r) / max * 100).toFixed(1)}%"></i></div></div>`).join('') || '<div class="empty">No data yet.</div>'; };
+const col = k => D.monthly.map(r => r[k]);
+
+function render() {
+  const h = D.headline, g = D.growth, r = D.retention, e = D.engagement, m = D.money, c = D.content, f = D.efficiency;
+  $('#asof').textContent = `Last ${D.months} months · headline figures are the last 30 days · updated ${new Date(D.generated_at).toLocaleString()}`;
+  $('#printPeriod').textContent = `Period: last ${D.months} months`;
+  const heat = v => `background:color-mix(in srgb,var(--primary) ${Math.round(Math.min(1, v * 1.6) * 75)}%,transparent);${v > .35 ? 'color:#fff;' : ''}`;
+
+  $('#app').innerHTML = `
+  <section id="headline"><h2>Headline numbers</h2><p class="lead">The last 30 days, compared with the 30 days before.</p>
+    <div class="grid kpis">
+      ${kpi('Monthly active users', N(h.mau), chg(h.mau_change), true)}
+      ${kpi('Daily active users', N(h.dau), 'Stickiness ' + PCT(h.stickiness) + ' (DAU ÷ MAU)')}
+      ${kpi('Revenue (gross)', USD(h.revenue_30d), chg(h.revenue_change), true)}
+      ${kpi('Paying users', N(h.paying_users), chg(h.paying_change))}
+      ${kpi('Conversion to paying', PCT(h.conversion, 2), 'Paying users ÷ monthly active')}
+      ${kpi('ARPPU', USD(h.arppu, 2), 'Revenue per paying user')}
+      ${kpi('ARPU', USD(h.arpu, 2), 'Revenue per active user')}
+      ${kpi('New users', N(h.new_users), chg(h.new_users_change))}
+      ${kpi('Books live', N(h.books), N(h.users_total) + ' registered readers & authors')}
+      ${kpi('Active authors', N(h.active_authors), 'Published a chapter in 30 days')}
+    </div>
+  </section>
+
+  <section id="growth"><h2>Growth</h2><p class="lead">Who is joining and where they come from.</p>
+    <div class="grid two">
+      <div class="card"><h3>New sign-ups & monthly active users</h3><div class="chart"><canvas id="cGrowth"></canvas></div></div>
+      <div class="card"><h3>Website & app visitors <span class="sub">unique per month</span></h3><div class="chart"><canvas id="cVisitors"></canvas></div></div>
+    </div>
+    <div class="grid three" style="margin-top:12px;">
+      <div class="card"><h3>Website traffic sources <span class="sub">last 30 days</span></h3>${g.sources.length ? '<div class="chart sm"><canvas id="cSources"></canvas></div>' : '<div class="empty">No website traffic yet.</div>'}
+        <p class="note">The app doesn't report where installs came from; this covers website visitors.</p></div>
+      <div class="card"><h3>Platforms <span class="sub">unique visitors, 30 days</span></h3><div class="chart sm"><canvas id="cPlatforms"></canvas></div></div>
+      <div class="card"><h3>Top countries <span class="sub">30 days</span></h3>${barList(g.countries, x => E(x.country), x => x.visitors)}
+        <p class="note">${N(g.authors_recruited_by_editors_30d)} authors joined through editor referral links in the last 30 days.</p></div>
+    </div>
+  </section>
+
+  <section id="retention"><h2>Retention</h2><p class="lead">Whether people keep coming back — the strongest signal of a lasting product.</p>
+    <div class="grid four">
+      ${kpi('Day-1 retention', PCT(r.day1), 'Came back the day after joining')}
+      ${kpi('Day-7 retention', PCT(r.day7), 'Came back a week later')}
+      ${kpi('Day-30 retention', PCT(r.day30), `Came back a month later · ${N(r.day_n_sample)} users who joined 1–4 months ago`)}
+      ${kpi('Month-over-month', PCT(r.month_over_month), "Of last month's active users, active again this month")}
+    </div>
+    <div class="card" style="margin-top:12px;"><h3>Monthly cohorts <span class="sub">share of each month's new users active in later months</span></h3>
+      <div class="scroll"><table class="heat"><thead><tr><th>Joined</th><th class="num">Users</th>${[0, 1, 2, 3, 4, 5].map(i => `<th style="text-align:center;">Month ${i}</th>`).join('')}</tr></thead>
+      <tbody>${r.cohorts.map(x => `<tr><td>${E(x.cohort)}</td><td class="num">${N(x.size)}</td>${[0, 1, 2, 3, 4, 5].map(i => x.months[i] === undefined
+        ? '<td></td>' : `<td class="c" style="${heat(x.months[i])}">${PCT(x.months[i], 0)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <p class="note">Month 0 is the month they joined. Blank cells are months that haven't happened yet.</p></div>
+  </section>
+
+  <section id="engagement"><h2>Engagement</h2><p class="lead">How much people read. Last 30 days unless shown by month.</p>
+    <div class="grid kpis">
+      ${kpi('Chapters opened', N(e.chapter_reads_30d), N(e.unlocks_30d) + ' paid / coin unlocks')}
+      ${kpi('Chapters per active user', e.reads_per_active_user, 'Signed-in readers')}
+      ${kpi('Hooked readers', N(e.hooked_readers), PCT(e.hooked_share) + ' of active users read 3+ chapters')}
+      ${kpi('Reading time', e.minutes_per_reader + ' min', 'Per reader, over 30 days')}
+      ${kpi('Library adds', N(e.library_adds_30d), 'Books saved to libraries')}
+    </div>
+    <div class="card" style="margin-top:12px;"><h3>Chapters opened per month <span class="sub">and per active user</span></h3><div class="chart"><canvas id="cReads"></canvas></div></div>
+  </section>
+
+  <section id="money"><h2>Money</h2><p class="lead">Gross revenue, what reaches HuxNovel after app-store fees and author earnings, and how readers turn into buyers.</p>
+    <div class="grid kpis">
+      ${kpi('Gross revenue', USD(m.period_totals.revenue_gross), `Last ${D.months} months`, true)}
+      ${kpi('App-store fees', USD(m.period_totals.store_fees), PCT(m.store_fee_rate, 0) + ' of gross')}
+      ${kpi('Author earnings', USD(m.period_totals.author_earnings), 'Unlock shares, VIP pool, gift shares')}
+      ${kpi('Net revenue', USD(m.period_totals.revenue_net), 'Kept by HuxNovel', true)}
+      ${kpi('Repeat purchase rate', PCT(m.repeat_purchase_rate), 'Buyers who bought again')}
+      ${kpi('VIP members', N(m.vip_active), USD(m.vip_revenue_30d) + ' VIP revenue in 30 days')}
+      ${kpi('Realised LTV', m.realised_ltv === null ? '—' : USD(m.realised_ltv, 2), 'Revenue per user so far, cohorts 3+ months old')}
+      ${kpi('Coin packs', USD(m.period_totals.revenue_coins), 'Period total')}
+      ${kpi('VIP subscriptions', USD(m.period_totals.revenue_vip), 'Period total')}
+      ${kpi('Gifts', USD(m.period_totals.revenue_gifts), 'Real-money gifts to authors')}
+    </div>
+    <div class="grid two" style="margin-top:12px;">
+      <div class="card"><h3>Revenue by source <span class="sub">with net revenue</span></h3><div class="chart"><canvas id="cRevenue"></canvas></div></div>
+      <div class="card"><h3>Conversion funnel <span class="sub">all time</span></h3>
+        ${m.funnel.map((x, i) => { const top = Math.max(1, m.funnel[0].value); return `<div style="margin-bottom:11px;"><div class="list-row"><span>${E(x.step)}</span>
+          <b>${N(x.value)} <span style="color:var(--muted-fg);font-weight:400;">${i ? PCT(x.value / top) : ''}</span></b></div><div class="bar"><i style="width:${(x.value / top * 100).toFixed(1)}%"></i></div></div>`; }).join('')}
+        <div class="chart sm" style="margin-top:10px;"><canvas id="cPayers"></canvas></div></div>
+    </div>
+    <div class="card" style="margin-top:12px;"><h3>Lifetime value by sign-up month <span class="sub">revenue from each month's new users so far</span></h3>
+      <div class="scroll"><table><thead><tr><th>Joined</th><th class="num">Users</th><th class="num">Revenue so far</th><th class="num">LTV per user</th><th class="num">Age</th></tr></thead>
+      <tbody>${m.ltv_cohorts.map(x => `<tr><td>${E(x.cohort)}</td><td class="num">${N(x.size)}</td><td class="num">${USD(x.revenue, 2)}</td><td class="num">${USD(x.ltv, 2)}</td><td class="num">${x.age_months} mo</td></tr>`).join('')}</tbody></table></div></div>
+  </section>
+
+  <section id="content"><h2>Content</h2><p class="lead">The supply side: books, chapters and the authors writing them.</p>
+    <div class="grid kpis">
+      ${kpi('Books live', N(c.books_live), N(c.books_completed) + ' completed')}
+      ${kpi('Chapters live', N(c.chapters_live))}
+      ${kpi('Authors with live books', N(c.authors_with_books))}
+      ${kpi('Contracted authors', N(c.contracted_authors), 'Signed exclusive contracts')}
+      ${kpi('Top-10 book share', PCT(c.top10_share), 'Of chapter opens, last 30 days')}
+    </div>
+    <div class="grid two" style="margin-top:12px;">
+      <div class="card"><h3>New books & chapters per month</h3><div class="chart"><canvas id="cSupply"></canvas></div></div>
+      <div class="card"><h3>Reading by genre <span class="sub">chapter opens, 30 days</span></h3>${c.genre_reads.length ? '<div class="chart"><canvas id="cGenres"></canvas></div>' : '<div class="empty">No reads yet.</div>'}</div>
+    </div>
+  </section>
+
+  <section id="efficiency"><h2>Efficiency</h2><p class="lead">What it costs to win a user, and how fast they pay it back.</p>
+    ${f.has_spend ? `<div class="grid four">
+      ${kpi('Marketing spend', USD(f.spend_total), `Last ${D.months} months`)}
+      ${kpi('Blended CAC', f.blended_cac === null ? '—' : USD(f.blended_cac, 2), 'Spend ÷ new sign-ups')}
+      ${kpi('LTV : CAC', f.ltv_to_cac === null ? '—' : f.ltv_to_cac + '×', 'Healthy is 3× or more')}
+      ${kpi('Payback', f.payback_months === null ? '—' : f.payback_months + ' months', 'CAC ÷ monthly revenue per user')}
+    </div>
+    <div class="grid two" style="margin-top:12px;">
+      <div class="card"><h3>Spend and CAC per month</h3><div class="chart"><canvas id="cCac"></canvas></div></div>
+      <div class="card"><h3>Spend by channel</h3>${barList(f.spend_by_channel, x => E(x.name), x => x.value, v => USD(v))}</div>
+    </div>` : `<div class="card empty">No marketing spend recorded for this period, so acquisition cost (CAC), LTV : CAC and payback can't be calculated yet.
+      ${IS_ADMIN ? '<br><br><a class="btn" href="/admin/analytics/marketingspend/add/">Add monthly marketing spend</a>' : ''}</div>`}
+  </section>
+
+  <section id="updates"><h2>Updates & milestones</h2><p class="lead">Releases, partnerships, funding and notes from the founder.</p>
+    <div class="card">${D.updates.length ? `<div class="timeline">${D.updates.map(u => `<div class="ev"><span class="d">${new Date(u.date + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</span><span class="k">${E(u.kind)}</span>
+      <b>${E(u.title)}</b>${u.body ? `<p>${E(u.body)}</p>` : ''}</div>`).join('')}</div>`
+      : `<div class="empty">No updates yet.${IS_ADMIN ? ' <a href="/admin/analytics/investorupdate/add/" style="color:var(--primary);">Add the first one</a>.' : ''}</div>`}</div>
+  </section>
+
+  <section id="definitions"><h2>Definitions</h2>
+    <div class="card"><dl class="defs">
+      <dt>Active user</dt><dd>A signed-in person who used the app or website in the period. Monthly active = last 30 days.</dd>
+      <dt>Stickiness</dt><dd>Daily active ÷ monthly active: how many of this month's users come on any given day.</dd>
+      <dt>Gross revenue</dt><dd>Completed coin-pack purchases, VIP subscriptions and real-money gifts, before any fees.</dd>
+      <dt>Net revenue</dt><dd>Gross revenue minus app-store fees (${PCT(m.store_fee_rate, 0)}) and what authors earned: their share of chapter unlocks, the VIP reading pool and their share of gifts.</dd>
+      <dt>ARPU / ARPPU</dt><dd>Revenue per active user / per paying user, last 30 days.</dd>
+      <dt>Retention</dt><dd>The share of people who joined and came back after 1, 7 or 30 days, and the monthly cohort grid of who was still active in later months.</dd>
+      <dt>Hooked reader</dt><dd>Someone who opened 3 or more chapters in 30 days.</dd>
+      <dt>Realised LTV</dt><dd>Revenue each sign-up month's users have generated so far, averaged over cohorts at least 3 months old. It grows as cohorts age.</dd>
+      <dt>CAC</dt><dd>Marketing spend ÷ new sign-ups in the same months (blended across channels).</dd>
+      <dt>Payback</dt><dd>Months of revenue per user needed to cover what it cost to win them.</dd>
+    </dl></div>
+  </section>`;
+
+  // Charts
+  chart('cGrowth', 'bar', D.labels, [{ label: 'New sign-ups', data: col('signups') },
+    { label: 'Monthly active users', data: col('active_users'), type: 'line', yAxisID: 'y' }]);
+  chart('cVisitors', 'line', D.labels, [{ label: 'Visitors', data: col('visitors'), fill: true }]);
+  if (g.sources.length) chart('cSources', 'doughnut', g.sources.map(x => x.name), [{ data: g.sources.map(x => x.value) }]);
+  chart('cPlatforms', 'doughnut', g.platforms.map(x => x.name), [{ data: g.platforms.map(x => x.value) }]);
+  chart('cReads', 'bar', D.labels, [{ label: 'Chapters opened', data: col('chapter_reads') },
+    { label: 'Per active user', data: col('reads_per_active_user'), type: 'line', yAxisID: 'y1' }],
+    { options: { scales: { y: { beginAtZero: true, grid: { color: css('--border') }, ticks: { color: css('--muted-fg') } },
+                           y1: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: css('--muted-fg') } },
+                           x: { grid: { display: false }, ticks: { color: css('--muted-fg') } } } } });
+  chart('cRevenue', 'bar', D.labels, [{ label: 'Coin packs', data: col('revenue_coins') }, { label: 'VIP', data: col('revenue_vip') },
+    { label: 'Gifts', data: col('revenue_gifts') }, { label: 'Net revenue', data: col('revenue_net'), type: 'line', color: css('--c5') }], { stacked: true });
+  chart('cPayers', 'line', D.labels, [{ label: 'Paying users per month', data: col('paying_users'), fill: true }]);
+  chart('cSupply', 'bar', D.labels, [{ label: 'New books', data: col('new_books') }, { label: 'Chapters published', data: col('chapters_published'), type: 'line', yAxisID: 'y1' },
+    { label: 'Active authors', data: col('active_authors'), type: 'line', yAxisID: 'y1' }],
+    { options: { scales: { y: { beginAtZero: true, grid: { color: css('--border') }, ticks: { color: css('--muted-fg') } },
+                           y1: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: css('--muted-fg') } },
+                           x: { grid: { display: false }, ticks: { color: css('--muted-fg') } } } } });
+  if (c.genre_reads.length) chart('cGenres', 'doughnut', c.genre_reads.map(x => x.name), [{ data: c.genre_reads.map(x => x.value) }]);
+  if (f.has_spend) chart('cCac', 'bar', D.labels, [{ label: 'Marketing spend ($)', data: col('marketing_spend') },
+    { label: 'CAC ($)', data: D.monthly.map(x => x.cac), type: 'line', yAxisID: 'y1' }],
+    { options: { scales: { y: { beginAtZero: true, grid: { color: css('--border') }, ticks: { color: css('--muted-fg') } },
+                           y1: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: css('--muted-fg') } },
+                           x: { grid: { display: false }, ticks: { color: css('--muted-fg') } } } } });
+}
+
+async function load(refresh) {
+  document.querySelectorAll('#period button').forEach(b => b.classList.toggle('on', Number(b.dataset.m) === months));
+  if (!D) $('#app').innerHTML = '<div class="loading">Loading the numbers…</div>';
+  try {
+    D = await API.get(`/investor/summary/?months=${months}${refresh ? '&refresh=1' : ''}`);
+    const y = window.scrollY; render(); window.scrollTo(0, y);
+  } catch (e) {
+    $('#app').innerHTML = `<div class="card empty">${E(e.detail || 'Could not load the dashboard.')} <button class="btn" onclick="load()">Try again</button></div>`;
+  }
+}
+document.querySelectorAll('#period button').forEach(b => b.onclick = () => {
+  months = Number(b.dataset.m); try { localStorage.setItem('inv_months', months); } catch (e) {} load();
+});
+$('#refreshBtn').onclick = () => load(true);
+$('#themeBtn').onclick = () => {
+  const d = document.documentElement.classList.toggle('dark');
+  try { localStorage.setItem('nux_theme', d ? 'dark' : 'light'); } catch (e) {}
+  if (D) render();
+  if (R) renderReturns();
+};
+$('#csvBtn').onclick = async () => {
+  try {
+    const blob = await (await API.raw(`/investor/export.csv?months=${months}`)).blob();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `huxnovel-investor-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  } catch (e) { alert(e.detail || 'Could not export.'); }
+};
+
+// ── Investor returns ("My return" for investors, "Investor stakes" for admins) ──
+let R = null, preview = null;
+async function loadReturns() {
+  try { R = await API.get('/investor/returns/' + (preview ? `?stake=${preview}` : '')); renderReturns(); }
+  catch (e) { $('#returnsApp').innerHTML = `<div class="card empty">${E(e.detail || 'Could not load returns.')}</div>`; }
+}
+async function send(path, method, body) {
+  const r = await fetch(API.base + path, { method, headers: { Authorization: 'Bearer ' + API.token, 'Content-Type': 'application/json' },
+                                           body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw d;
+  return d;
+}
+const money = (v, d = 2) => (v < 0 ? '−' : '') + USD(Math.abs(v), d);
+const cls = v => v < 0 ? 'neg' : '';
+
+function stakeView(st, title) {
+  const months = st.months.slice().reverse(), bd = st.show_breakdown;
+  return `<div class="card" style="margin-bottom:12px;">
+    <h3>${title} <span class="sub">${st.percentage}% of profit from ${new Date(st.start_date + 'T00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}${st.end_date ? ' to ' + new Date(st.end_date + 'T00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : ''}</span></h3>
+    <div class="grid kpis">
+      ${kpi('Your share', st.percentage + '%', 'Of HuxNovel\'s monthly profit', true)}
+      ${kpi('This month so far', `<span class="${cls(st.this_month)}">${money(st.this_month)}</span>`, 'Updates as the month goes on')}
+      ${kpi('Total gain', `<span class="${cls(st.total_gain)}">${money(st.total_gain)}</span>`, 'Since your start date', true)}
+      ${kpi('Paid to you', money(st.paid), st.payouts.length + ' payout' + (st.payouts.length === 1 ? '' : 's'))}
+      ${kpi('Balance', `<span class="${cls(st.owed)}">${money(st.owed)}</span>`, st.owed >= 0 ? 'Owed to you' : 'Paid ahead of gains')}
+    </div>
+    <p class="note">${st.loss_handling === 'zero' ? 'Months where the company makes a loss count as $0 for you.' : 'Months where the company makes a loss reduce your total (negative gain).'}
+      Profit is revenue after app-store fees, author earnings${bd ? ', marketing and company costs' : ' and all company costs'}.</p>
+    <div class="chart sm" style="margin-top:10px;"><canvas id="cGain${st.stake_id}"></canvas></div>
+    <div class="scroll" style="margin-top:12px;"><table><thead><tr><th>Month</th>
+      ${bd ? '<th class="num">Gross revenue</th><th class="num">App-store fees</th><th class="num">Author earnings</th><th class="num">Marketing</th><th class="num">Company costs</th>' : ''}
+      <th class="num">Company profit</th><th class="num">Your gain</th></tr></thead>
+      <tbody>${months.map(x => `<tr><td>${E(x.label)}${x.in_progress ? ' <span class="pill">so far</span>' : ''}</td>
+        ${bd ? `<td class="num">${money(x.gross)}</td><td class="num">−${USD(x.store_fees, 2)}</td><td class="num">−${USD(x.author_earnings, 2)}</td><td class="num">−${USD(x.marketing, 2)}</td>
+          <td class="num" title="${E(x.expenses_by_category.map(c => c.name + ': ' + USD(c.value, 2)).join('\n'))}">−${USD(x.expenses, 2)}</td>` : ''}
+        <td class="num ${cls(x.profit)}">${money(x.profit)}</td><td class="num ${cls(x.gain)}"><b>${money(x.gain)}</b></td></tr>`).join('') || `<tr><td colspan="${bd ? 8 : 3}" class="empty">Your first month hasn't started yet.</td></tr>`}</tbody></table></div>
+    ${bd ? '<p class="note">Hover a company-costs figure to see what it was made of (editor pay, staff, hosting…).</p>' : ''}
+    ${st.payouts.length ? `<h3 style="margin-top:14px;">Payouts</h3><table><thead><tr><th>Date</th><th>Reference</th><th class="num">Amount</th></tr></thead><tbody>
+      ${st.payouts.map(p => `<tr><td>${new Date(p.date + 'T00:00').toLocaleDateString()}</td><td>${E(p.reference || '—')}</td><td class="num">${USD(p.amount, 2)}</td></tr>`).join('')}</tbody></table>` : ''}
+  </div>`;
+}
+function gainCharts(list) {
+  list.forEach(st => {
+    let run = 0;
+    chart('cGain' + st.stake_id, 'bar', st.months.map(x => x.label), [
+      { label: 'Your gain', data: st.months.map(x => x.gain), backgroundColor: st.months.map(x => x.gain < 0 ? css('--down') : css('--primary')) },
+      { label: 'Running total', data: st.months.map(x => (run += x.gain, Math.round(run * 100) / 100)), type: 'line', color: css('--c2') }]);
+  });
+}
+
+function renderReturns() {
+  const box = $('#returnsApp');
+  if (R.mode === 'investor') {
+    box.innerHTML = `<h2>My return</h2><p class="lead">Your share of HuxNovel's profit, after app-store fees, author earnings and company costs.</p>` +
+      (R.stakes.length ? R.stakes.map((st, i) => stakeView(st, R.stakes.length > 1 ? 'Stake ' + (i + 1) : 'Your stake')).join('')
+        : '<div class="card empty">No stake has been set up for your account yet. Please contact HuxNovel.</div>');
+    gainCharts(R.stakes);
+    return;
+  }
+  if (R.mode === 'preview') {
+    box.innerHTML = `<h2>Investor preview</h2><p class="lead">Exactly what this investor sees. <button class="btn sm" onclick="preview=null;loadReturns()">← Back to all stakes</button></p>` +
+      R.stakes.map(st => stakeView(st, 'Their stake')).join('');
+    gainCharts(R.stakes);
+    return;
+  }
+  // Admin: manage stakes
+  const today = new Date().toISOString().slice(0, 10);
+  box.innerHTML = `<h2>Investor stakes</h2><p class="lead">Each investor's share of profit (revenue − app-store fees − author earnings − marketing − company costs). Only admins see this panel.</p>
+    ${R.over_allocated ? `<div class="warn">Active stakes add up to ${R.active_percentage}% — more than 100% of profit.</div>` : ''}
+    <div class="card" style="margin-bottom:12px;"><h3>Stakes <span class="sub">${R.active_percentage}% of profit allocated to active stakes</span></h3>
+      ${R.stakes.length ? `<div class="scroll"><table><thead><tr><th>Investor</th><th>%</th><th>Start</th><th>End</th><th>Loss months</th><th>Investor sees costs</th>
+        <th class="num">Total gain</th><th class="num">Paid</th><th class="num">Owed</th><th></th></tr></thead><tbody>
+        ${R.stakes.map(s => `<tr data-id="${s.id}"><td><b>${E(s.investor.name || s.investor.username)}</b><div class="note" style="margin:0;">${E(s.investor.email)}</div></td>
+          <td><input class="inp" data-f="percentage" type="number" step="0.01" min="0.01" max="100" value="${s.percentage}" style="min-width:70px;width:70px;"></td>
+          <td><input class="inp" data-f="start_date" type="date" value="${s.start_date}"></td>
+          <td><input class="inp" data-f="end_date" type="date" value="${s.end_date || ''}"></td>
+          <td><select class="inp" data-f="loss_handling"><option value="negative" ${s.loss_handling === 'negative' ? 'selected' : ''}>Negative</option><option value="zero" ${s.loss_handling === 'zero' ? 'selected' : ''}>Zero</option></select></td>
+          <td><select class="inp" data-f="show_breakdown"><option value="true" ${s.show_breakdown ? 'selected' : ''}>Show all</option><option value="false" ${!s.show_breakdown ? 'selected' : ''}>Gain only</option></select></td>
+          <td class="num ${cls(s.total_gain)}">${money(s.total_gain)}</td><td class="num">${money(s.paid)}</td><td class="num ${cls(s.owed)}"><b>${money(s.owed)}</b></td>
+          <td style="white-space:nowrap;"><button class="btn sm p" onclick="saveStake(${s.id})">Save</button> <button class="btn sm" onclick="preview=${s.id};loadReturns()">Preview</button>
+            <button class="btn sm" onclick="payout(${s.id})">Record payout</button> <button class="btn sm danger" onclick="removeStake(${s.id})">Remove</button></td></tr>`).join('')}</tbody></table></div>`
+        : '<div class="empty">No stakes yet — add the first one below.</div>'}
+    </div>
+    <div class="card"><h3>Add a stake</h3>
+      ${R.investors.length ? `<div class="form">
+        <div><label>Investor</label><select class="inp" id="nsInv">${R.investors.map(i => `<option value="${i.id}">${E(i.username)} (${E(i.email)})</option>`).join('')}</select></div>
+        <div><label>Percentage of profit</label><input class="inp" id="nsPct" type="number" step="0.01" min="0.01" max="100" placeholder="e.g. 5"></div>
+        <div><label>Start date</label><input class="inp" id="nsStart" type="date" value="${today}"></div>
+        <div><label>Loss months</label><select class="inp" id="nsLoss"><option value="negative">Negative (default)</option><option value="zero">Zero</option></select></div>
+        <div><label>Investor sees costs</label><select class="inp" id="nsBd"><option value="true">Show all (default)</option><option value="false">Gain only</option></select></div>
+        <div><button class="btn p" onclick="addStake()">Add stake</button></div></div>`
+        : '<div class="empty">No investor accounts yet. In Django admin, create a user and set Role → Investor, then refresh.</div>'}
+      <p class="note">Monthly company costs (editor/SE pay, staff, hosting…) are entered in <a href="/admin/analytics/companyexpense/" style="color:var(--primary);">Admin → Company expenses</a>; marketing in <a href="/admin/analytics/marketingspend/" style="color:var(--primary);">Admin → Marketing spend</a>.</p>
+    </div>`;
+}
+async function saveStake(id) {
+  const tr = document.querySelector(`tr[data-id="${id}"]`), body = {};
+  tr.querySelectorAll('[data-f]').forEach(el => body[el.dataset.f] = el.value);
+  try { await send(`/investor/stakes/${id}/`, 'PATCH', body); await loadReturns(); } catch (e) { alert(e.detail || 'Could not save.'); }
+}
+async function addStake() {
+  const body = { investor_id: $('#nsInv').value, percentage: $('#nsPct').value, start_date: $('#nsStart').value,
+                 loss_handling: $('#nsLoss').value, show_breakdown: $('#nsBd').value };
+  try { await send('/investor/stakes/', 'POST', body); await loadReturns(); } catch (e) { alert(e.detail || 'Could not add the stake.'); }
+}
+async function removeStake(id) {
+  if (!confirm('Remove this stake and its payout records? This cannot be undone.')) return;
+  try { await send(`/investor/stakes/${id}/`, 'DELETE'); await loadReturns(); } catch (e) { alert(e.detail || 'Could not remove.'); }
+}
+async function payout(id) {
+  const amount = prompt('Amount paid (USD):'); if (!amount) return;
+  const date = prompt('Date paid (YYYY-MM-DD):', new Date().toISOString().slice(0, 10)); if (!date) return;
+  const reference = prompt('Reference (optional):', '') || '';
+  try { await send(`/investor/stakes/${id}/payouts/`, 'POST', { amount_usd: amount, date, reference }); await loadReturns(); }
+  catch (e) { alert(e.detail || 'Could not record the payout.'); }
+}
+
+// Highlight the section in view
+const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + x.target.id)); }), { rootMargin: '-40% 0px -55% 0px' });
+new MutationObserver(() => document.querySelectorAll('main section').forEach(s => io.observe(s))).observe($('#app'), { childList: true });
+io.observe($('#returns'));
+// Print: charts redraw at the print size
+window.addEventListener('beforeprint', () => Object.values(charts).forEach(c => c.resize()));
+load();
+loadReturns();
+</script>
+</body>
+</html>

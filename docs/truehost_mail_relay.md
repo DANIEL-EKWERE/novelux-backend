@@ -66,7 +66,7 @@ Copy the result. This is `RELAY_SECRET`, and you'll paste it into Truehost (step
 2. **It can send.** In a terminal, replace `YOUR_SECRET` and `you@gmail.com`, then run:
    ```
    curl -X POST https://relay.novelux.app/send \
-     -H "Authorization: Bearer YOUR_SECRET" -H "Content-Type: application/json" \
+     -H "X-Relay-Secret: YOUR_SECRET" -H "Content-Type: application/json" \
      -d '{"to":["you@gmail.com"],"subject":"Relay test","text":"It works!"}'
    ```
    `{"ok": true, …}` means the email was sent. Check the inbox and the spam folder.
@@ -94,7 +94,9 @@ The relay writes its log to `mail_relay/stderr.log` (cPanel → File Manager). R
 | You see | Meaning | Fix |
 |---|---|---|
 | `/health` doesn't load | The app or address isn't set up | Check steps 2–4, then restart the app |
-| `401 unauthorized` | The secret doesn't match | Make `RELAY_SECRET` (Truehost) and `MAIL_RELAY_SECRET` (Render) exactly the same, then restart the app |
+| `401` with `"reason": "relay secret not configured"` | `RELAY_SECRET` isn't set on the app (or is under 24 characters) | Add it in Setup Python App, then **Restart** |
+| `401` with `"reason": "no secret received"` | The header didn't reach the app | Use the `X-Relay-Secret` header (some hosts strip `Authorization`) |
+| `401` with `"reason": "secret does not match"` | The values differ | Make `RELAY_SECRET` (Truehost) and `MAIL_RELAY_SECRET` (Render) exactly the same, with no spaces, then restart |
 | `502 mailbox login failed` | Wrong mailbox password | Update `SMTP_PASSWORD` in Setup Python App, then restart |
 | `429 hourly limit reached` | More than `RELAY_MAX_PER_HOUR` emails in an hour | Raise the limit, if Truehost's sending limit allows it |
 | Emails land in spam | — | Check SPF/DKIM in **cPanel → Email Deliverability** (Truehost says they're valid) |

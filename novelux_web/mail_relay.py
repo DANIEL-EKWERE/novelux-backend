@@ -39,7 +39,8 @@ class RelayEmailBackend(BaseEmailBackend):
             }
             try:
                 r = requests.post(url, json=payload, timeout=30,
-                                  headers={'Authorization': f'Bearer {secret}'})
+                                  # both: some hosts strip Authorization before the app sees it
+                                  headers={'Authorization': f'Bearer {secret}', 'X-Relay-Secret': secret})
                 if r.status_code != 200:
                     raise RuntimeError(f'relay said {r.status_code}: {r.text[:200]}')
                 sent += 1

@@ -493,8 +493,24 @@ class MailRelayTests(TestCase):
     def test_health_and_auth(self):
         self.assertEqual(self.call('/mail-relay/health', method='GET'), (200, {'ok': True, 'service': 'huxnovel-mail-relay'}))
         self.assertEqual(self.call('/mail-relay/send', self.GOOD)[0], 401)
-        self.assertEqual(self.call('/mail-relay/send', self.GOOD, secret='wrong')[0], 401)
+        status, data = self.call('/mail-relay/send', self.GOOD, secret='wrong')
+        self.assertEqual((status, data['reason']), (401, 'secret does not match'))
+        self.assertEqual(self.call('/mail-relay/send', self.GOOD)[1]['reason'], 'no secret received')
         self.assertEqual(self.sent, [])
+
+    def test_secret_in_x_relay_secret_header(self):
+        import io, json, os
+        from unittest import mock
+        from wsgiref.util import setup_testing_defaults
+        raw = json.dumps(self.GOOD).encode()
+        environ = {'PATH_INFO': '/send', 'REQUEST_METHOD': 'POST', 'CONTENT_LENGTH': str(len(raw)),
+                   'wsgi.input': io.BytesIO(raw), 'HTTP_X_RELAY_SECRET': 's' * 32}
+        setup_testing_defaults(environ)
+        out = {}
+        with mock.patch.dict(os.environ, self.env):
+            self.app.application(environ, lambda st, h: out.update(status=st))
+        self.assertTrue(out['status'].startswith('200'))
+        self.assertEqual(len(self.sent), 1)
 
     def test_sends_from_the_mailbox_only(self):
         status, data = self.call('/mail-relay/send', {**self.GOOD, 'from_name': 'Evil\r\nBcc: x@y.com'}, secret='s' * 32)

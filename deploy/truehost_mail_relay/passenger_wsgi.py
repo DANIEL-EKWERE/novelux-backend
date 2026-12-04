@@ -15,7 +15,7 @@ Environment variables (set them in Setup Python App, never in this file):
 Endpoints:
   GET  …/health   → {"ok": true}   (no secret needed; shows the app is up)
   POST …/send     → send one email
-      Authorization: Bearer <RELAY_SECRET>
+      Authorization: Bearer <RELAY_SECRET>   (or X-Relay-Secret: <RELAY_SECRET>)
       {"to": ["a@x.com"], "subject": "…", "text": "…", "html": "…",
        "from_name": "HuxNovel", "reply_to": ["…"],
        "attachments": [{"filename": "a.pdf", "mimetype": "application/pdf", "content": "<base64>"}]}
@@ -129,11 +129,22 @@ def application(environ, start_response):
     if method != 'POST':
         return respond(start_response, '405 Method Not Allowed', {'ok': False, 'error': 'use POST'})
 
-    secret = os.environ.get('RELAY_SECRET', '')
-    given = environ.get('HTTP_AUTHORIZATION', '').removeprefix('Bearer ').strip()
-    if len(secret) < 24 or not hmac.compare_digest(given.encode(), secret.encode()):
-        log('rejected: bad or missing secret from', environ.get('REMOTE_ADDR'))
-        return respond(start_response, '401 Unauthorized', {'ok': False, 'error': 'unauthorized'})
+    secret = os.environ.get('RELAY_SECRET', '').strip()
+    # X-Relay-Secret too: some cPanel/Apache setups strip the Authorization header
+    given = (environ.get('HTTP_X_RELAY_SECRET') or
+             environ.get('HTTP_AUTHORIZATION', '').removeprefix('Bearer ')).strip()
+    if len(secret) < 24:
+        log('rejected: RELAY_SECRET is not set on this app (or shorter than 24 characters)')
+        return respond(start_response, '401 Unauthorized', {'ok': False, 'error': 'unauthorized',
+                                                             'reason': 'relay secret not configured'})
+    if not given:
+        log('rejected: no secret received (header missing or stripped) from', environ.get('REMOTE_ADDR'))
+        return respond(start_response, '401 Unauthorized', {'ok': False, 'error': 'unauthorized',
+                                                             'reason': 'no secret received'})
+    if not hmac.compare_digest(given.encode(), secret.encode()):
+        log('rejected: wrong secret from', environ.get('REMOTE_ADDR'))
+        return respond(start_response, '401 Unauthorized', {'ok': False, 'error': 'unauthorized',
+                                                             'reason': 'secret does not match'})
 
     try:
         length = int(environ.get('CONTENT_LENGTH') or 0)

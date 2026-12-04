@@ -560,3 +560,23 @@ class RelayEmailBackendTests(TestCase):
             with self.assertRaises(RuntimeError):
                 send_mail('Hi', 'Body', None, ['ada@x.com'])
             self.assertEqual(send_mail('Hi', 'Body', None, ['ada@x.com'], fail_silently=True), 0)
+
+
+class MailRelayEnvFileTests(TestCase):
+    def test_settings_can_come_from_relay_env(self):
+        import importlib.util, os, shutil, tempfile
+        from pathlib import Path
+        from unittest import mock
+        src = Path(__file__).resolve().parent.parent / 'deploy' / 'truehost_mail_relay' / 'passenger_wsgi.py'
+        d = tempfile.mkdtemp()
+        shutil.copy(src, os.path.join(d, 'passenger_wsgi.py'))
+        with open(os.path.join(d, 'relay.env'), 'w') as f:
+            f.write('# relay settings\nRELAY_SECRET="' + 'z' * 30 + '"\nSMTP_PASSWORD = pw\n')
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('RELAY_SECRET', None)
+            os.environ.pop('SMTP_PASSWORD', None)
+            spec = importlib.util.spec_from_file_location('relay_env_app', os.path.join(d, 'passenger_wsgi.py'))
+            app = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(app)
+            self.assertEqual(os.environ['RELAY_SECRET'], 'z' * 30)
+            self.assertEqual(os.environ['SMTP_PASSWORD'], 'pw')

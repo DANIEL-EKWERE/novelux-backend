@@ -51,6 +51,15 @@ Copy the result. This is `RELAY_SECRET`, and you'll paste it into Truehost (step
 
 3. Click **Create**.
 
+**If the relay says `relay secret not configured`** even though you added the variables, put them in a private file instead. In **File Manager → `mail_relay`**, create a file named `relay.env` containing:
+
+```
+RELAY_SECRET=your-secret-from-step-1
+SMTP_PASSWORD=the-noreply-mailbox-password
+```
+
+Then restart the app. This folder is outside `public_html`, so the file can't be opened from the web.
+
 ## 4. Upload the relay
 
 1. Open **cPanel → File Manager → `mail_relay`**.

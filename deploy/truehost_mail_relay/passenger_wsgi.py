@@ -4,7 +4,8 @@ Render can't always send email over SMTP, so the Django backend POSTs each
 email here over HTTPS and this app sends it through the noreply@novelux.app
 mailbox. Python standard library only — nothing to pip install.
 
-Environment variables (set them in Setup Python App, never in this file):
+Settings — as environment variables in Setup Python App, or in a private
+relay.env file next to this one (KEY=value per line). Never in this file:
   RELAY_SECRET      a long random string; the backend must send it
   SMTP_PASSWORD     the mailbox password
   SMTP_USER         default noreply@novelux.app
@@ -32,6 +33,28 @@ import time
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_env_file():
+    """Settings can also live in relay.env next to this file (KEY=value per
+    line) — for hosts where Setup Python App's variables don't reach the app.
+    Real environment variables win over the file."""
+    path = os.path.join(HERE, 'relay.env')
+    try:
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith('#') or '=' not in line:
+                    continue
+                key, value = line.split('=', 1)
+                os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+    except OSError:
+        pass
+
+
+_load_env_file()
+
 SMTP_HOST = os.environ.get('SMTP_HOST', 'mail.novelux.app')
 SMTP_PORT = int(os.environ.get('SMTP_PORT', '465'))
 SMTP_USER = os.environ.get('SMTP_USER', 'noreply@novelux.app')
@@ -39,7 +62,7 @@ MAX_PER_HOUR = int(os.environ.get('RELAY_MAX_PER_HOUR', '300'))
 MAX_BODY = 5 * 1024 * 1024          # 5 MB per request, attachments included
 MAX_RECIPIENTS = 50
 EMAIL_RE = re.compile(r'^[^@\s<>,;"]+@[^@\s<>,;"]+\.[^@\s<>,;"]+$')
-COUNTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.relay_sent_times')
+COUNTER = os.path.join(HERE, '.relay_sent_times')
 
 
 def log(*parts):

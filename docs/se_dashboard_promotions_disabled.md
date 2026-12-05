@@ -1,5 +1,9 @@
 # SE dashboard: promotion features (disabled)
 
+> **Update — 5 December 2026:** blocks **A, C, D, E and F are restored**. Senior editors can request promotions again, and each request now goes to **both the Promotion team and the CE**, with in-app, push and email notifications. Whoever reviews it first approves or rejects it, and the other side can't review it again. The Promotions page also shows **suggested books** (random books from the SE's authors with 50,000+ words; change it with the `PROMO_SUGGEST_MIN_WORDS` setting).
+> Only **block B** (the sidebar link to `/promotions/`, for in-app pop-ups and pushes) is still commented out. Restore it the same way if you want it back. The test is now `SePromotionRequestsTests` in `apps/promotion/tests.py`.
+
+
 **Disabled on:** 1 December 2026
 **Why:** promotions are now handled by the Promotion team (`/promotion/` and `/promotions/`), so senior editors no longer request or manage them from their dashboard.
 **File:** `templates/novelux/se_dashboard.html`

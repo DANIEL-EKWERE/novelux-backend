@@ -396,21 +396,61 @@ class BookBannerTests(TestCase):
                                                                                'crop': 'nonsense'}).status_code, 400)
 
 
-class SeDashboardWithoutPromotionsTests(TestCase):
-    """Promotions moved to the Promotion team; the SE dashboard no longer shows
-    them (blocks kept as {% comment %} — see docs/se_dashboard_promotions_disabled.md)."""
+class SePromotionRequestsTests(TestCase):
+    """SEs request promotions again (blocks A, C–F restored); requests reach both
+    the Promotion team and the CE. The /promotions/ link (block B) stays hidden."""
 
-    def test_se_dashboard_renders_without_promotions(self):
+    def setUp(self):
+        self.se = User.objects.create_user(email='se@x.com', username='kay', password='x', role='se')
+        self.ce = User.objects.create_user(email='ce@x.com', username='chief', password='x', role='ce')
+        self.promo = User.objects.create_user(email='p@x.com', username='tola', password='x', role='promo')
+        self.author = User.objects.create_user(email='a@x.com', username='amaka', password='x', role='author')
+        other = User.objects.create_user(email='o@x.com', username='bayo', password='x', role='author')
+        AuthorEditorLink.objects.create(author=self.author, assigned_se=self.se)
+        self.long = Story.objects.create(author=self.author, title='Long Book', slug='long-book', status='ongoing',
+                                         word_count=80000)
+        Story.objects.create(author=self.author, title='Short Book', slug='short-book', status='ongoing', word_count=9000)
+        Story.objects.create(author=other, title='Not Mine', slug='not-mine', status='ongoing', word_count=90000)
+        self.c = APIClient()
+
+    def test_se_dashboard_shows_promotions_again(self):
         from rest_framework_simplejwt.tokens import AccessToken
-        se = User.objects.create_user(email='se@x.com', username='kay', password='x', role='se')
-        tok = str(AccessToken.for_user(se))
+        tok = str(AccessToken.for_user(self.se))
         self.client.cookies['nux_access'] = tok
-        with mock.patch('novelux_web.views._user_from_request', return_value=se), \
+        with mock.patch('novelux_web.views._user_from_request', return_value=self.se), \
                 mock.patch('novelux_web.views._jwt_from_request', return_value=tok):
-            r = self.client.get('/editorial/se/')
-        self.assertEqual(r.status_code, 200)
-        html = r.content.decode()
-        for gone in ('nb-promotions', 'page-promotions', 'promoModal', 'loadMyPromotions', 'href="/promotions/"',
-                     'PROMO-DISABLED'):
-            self.assertNotIn(gone, html)
-        self.assertIn('openBenefitsShare', html)      # the rest of the dashboard is still there
+            html = self.client.get('/editorial/se/').content.decode()
+        for back in ('nb-promotions', 'page-promotions', 'promoModal', 'loadMyPromotions', 'loadPromoSuggestions'):
+            self.assertIn(back, html)
+        self.assertNotIn('href="/promotions/"', html)          # block B is still hidden
+        self.assertNotIn('PROMO-DISABLED', html)
+
+    def test_request_reaches_promotion_team_and_ce_first_review_wins(self):
+        from django.core import mail
+        from apps.notifications.models import Notification
+        self.c.force_authenticate(self.se)
+        r = self.c.post('/api/editorial/promotion-requests/', {'story_slug': 'long-book', 'tab': 'werewolf',
+                                                               'section': 'fresh-reads', 'message': 'Strong retention'})
+        self.assertEqual(r.status_code, 201, r.data)
+        notified = set(Notification.objects.filter(data__kind='promotion_request').values_list('recipient__username', flat=True))
+        self.assertEqual(notified, {'chief', 'tola'})
+        self.assertEqual(sorted(sum((m.to for m in mail.outbox if 'Promotion request' in m.subject), [])),
+                         ['ce@x.com', 'p@x.com'])
+        rid = r.data['id']
+        # The Promotion team rejects first; the CE can't review it again
+        self.c.force_authenticate(self.promo)
+        self.assertEqual(self.c.post(f'/api/promotion/requests/{rid}/review/',
+                                     {'action': 'reject', 'feedback': 'Not this week'}, format='json').status_code, 200)
+        self.c.force_authenticate(self.ce)
+        r = self.c.post(f'/api/editorial/ce/promotion-requests/{rid}/review/', {'action': 'approved'}, format='json')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('already rejected', r.data['detail'])
+
+    def test_suggestions_are_my_long_books_without_a_waiting_request(self):
+        self.c.force_authenticate(self.se)
+        d = self.c.get('/api/editorial/promotion-requests/suggestions/').data
+        self.assertEqual(d['min_words'], 50000)
+        self.assertEqual([b['slug'] for b in d['results']], ['long-book'])
+        self.assertIn('80,000 words', d['results'][0]['reasons'])
+        SEPromotionRequest.objects.create(se=self.se, story=self.long, tab='werewolf', section='fresh-reads', message='x')
+        self.assertEqual(self.c.get('/api/editorial/promotion-requests/suggestions/').data['results'], [])

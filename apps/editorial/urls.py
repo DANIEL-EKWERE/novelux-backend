@@ -20,6 +20,7 @@ urlpatterns = [
     path('my-stories/', views.se_my_stories, name='se-my-stories'),
     path('flags/', views.se_my_flags, name='se-my-flags'),
     path('flags/submit/', views.se_submit_flag, name='se-submit-flag'),
+    path('promotion-requests/suggestions/', views.se_promotion_suggestions, name='se-promotion-suggestions'),
     path('promotion-requests/', views.se_promotion_requests, name='se-promotion-requests'),
     path('promotion-requests/<int:pk>/forward/', views.se_forward_promotion_feedback, name='se-promotion-forward'),
     path('author-balances/', views.se_author_balances, name='se-author-balances'),

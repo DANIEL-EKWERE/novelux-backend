@@ -310,12 +310,10 @@ html.dark .brd{color:hsl(0 70% 65%);}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
       Content Reports
     </button>
-    {% comment "PROMO-DISABLED (A): 'Promotions' sidebar button — promotions now belong to the Promotion team. See docs/se_dashboard_promotions_disabled.md to restore." %}
     <button class="nbtn" id="nb-promotions" onclick="gp('promotions',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
       Promotions
     </button>
-    {% endcomment %}
     <span class="nlbl">Account</span>
     <button class="nbtn" onclick="openBenefitsShare({code:'{{ editor.editor_code|default:''|escapejs }}'})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>Share author benefits</button>
     <button class="nbtn" onclick="openOutreach()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>Send email</button>
@@ -1557,13 +1555,12 @@ html.dark .brd{color:hsl(0 70% 65%);}
     </div>
   </div>
 
-  {% comment "PROMO-DISABLED (C): 'Promotion Requests' page — promotions now belong to the Promotion team. See docs/se_dashboard_promotions_disabled.md to restore." %}
   <!-- ── PROMOTIONS ── -->
   <div class="page" id="page-promotions">
     <div class="ph ph-row">
       <div>
         <h1>Promotion Requests</h1>
-        <p>Request your CE to promote a contracted book. Your CE will review and approve or reject the request.</p>
+        <p>Ask for a book to be promoted. Your request goes to the Promotion team and your CE — whoever reviews it first approves or rejects it.</p>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <button class="btn bp bsm" onclick="openPromoModal()">
@@ -1577,11 +1574,21 @@ html.dark .brd{color:hsl(0 70% 65%);}
       </div>
     </div>
 
+    <div class="card" style="margin-bottom:16px;">
+      <div class="ch" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <h2 style="margin:0;">Suggested for promotion</h2>
+        <button class="btn bol bsm" onclick="loadPromoSuggestions()">↻ Show others</button>
+      </div>
+      <p style="font-size:12px;color:var(--muted-fg);margin:6px 0 12px;" id="promo-sugg-note">Books from your authors with enough words to hold readers, picked at random.</p>
+      <div id="promo-suggestions" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;">
+        <div class="empty"><p style="color:var(--muted-fg);">Loading…</p></div>
+      </div>
+    </div>
+
     <div id="promos-list">
       <div class="empty"><p style="color:var(--muted-fg);">Loading…</p></div>
     </div>
   </div>
-  {% endcomment %}
 
 </div><!-- /main -->
 </div><!-- /layout -->
@@ -1830,7 +1837,6 @@ html.dark .brd{color:hsl(0 70% 65%);}
   </div>
 </div>
 
-{% comment "PROMO-DISABLED (D): 'Request Book Promotion' modal — promotions now belong to the Promotion team. See docs/se_dashboard_promotions_disabled.md to restore." %}
 <!-- ── Submit Promotion Request Modal ──────────────────────────────────────── -->
 <div id="promoModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;align-items:flex-start;justify-content:center;overflow-y:auto;padding:32px 16px;">
   <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;width:100%;max-width:560px;padding:24px 28px;margin:auto;">
@@ -1879,7 +1885,6 @@ html.dark .brd{color:hsl(0 70% 65%);}
     </div>
   </div>
 </div>
-{% endcomment %}
 
 <div class="toast" id="toast"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span id="tmsg"></span></div>
 
@@ -3916,9 +3921,7 @@ window.gp = function(id, btn) {
   if (id === 'blog')       { loadBlogList(); loadCategories(); }
   if (id === 'analytics')  initAnalyticsCharts();
   if (id === 'reports')    loadMyFlags();
-  {% comment "PROMO-DISABLED (E): load the requests when the Promotions page opens — promotions now belong to the Promotion team. See docs/se_dashboard_promotions_disabled.md to restore." %}
-  if (id === 'promotions') loadMyPromotions();
-  {% endcomment %}
+  if (id === 'promotions') { loadMyPromotions(); loadPromoSuggestions(); }
 };
 
 // ── Analytics Charts ──────────────────────────────────────────────────────────
@@ -4303,7 +4306,6 @@ async function submitFlag() {
   }
 }
 
-{% comment "PROMO-DISABLED (F): Promotion Requests JavaScript (list, search, forward to author, request modal) — promotions now belong to the Promotion team. See docs/se_dashboard_promotions_disabled.md to restore." %}
 // ── Promotion Requests ────────────────────────────────────────────────────────
 
 let _promosData = [];
@@ -4382,7 +4384,36 @@ function updatePromoSections() {
     : '<option value="">— Choose tab first —</option>';
 }
 
-async function openPromoModal() {
+// Suggested books (50k+ words, from my authors, random each time)
+let _promoSugg = [];
+async function loadPromoSuggestions() {
+  const box = document.getElementById('promo-suggestions');
+  if (!box) return;
+  box.innerHTML = '<div class="empty"><p style="color:var(--muted-fg);">Loading…</p></div>';
+  try {
+    const d = await NUX.get('/editorial/promotion-requests/suggestions/?n=6');
+    _promoSugg = d.results || [];
+    document.getElementById('promo-sugg-note').textContent =
+      `Books from your authors with at least ${Number(d.min_words).toLocaleString()} words and no request waiting, picked at random.`;
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    box.innerHTML = _promoSugg.length ? _promoSugg.map((b, i) => `
+      <div style="display:flex;gap:10px;padding:10px;border:1px solid var(--border);border-radius:10px;">
+        <div style="width:56px;flex-shrink:0;aspect-ratio:2/3;border-radius:6px;overflow:hidden;background:var(--muted);">${b.cover ? `<img src="${esc(b.cover)}" alt="" style="width:100%;height:100%;object-fit:cover;">` : ''}</div>
+        <div style="min-width:0;flex:1;display:flex;flex-direction:column;">
+          <b style="font-size:13px;line-height:1.3;">${esc(b.title)}</b>
+          <span style="font-size:11px;color:var(--muted-fg);">by ${esc(b.author)}${b.genre ? ' · ' + esc(b.genre) : ''}</span>
+          <span style="font-size:11px;color:var(--muted-fg);margin:4px 0 8px;">${b.reasons.map(esc).join(' · ')}</span>
+          <button class="btn bp bsm" style="margin-top:auto;align-self:flex-start;font-size:11px;" onclick="openPromoModal(_promoSugg[${i}])">Request promotion</button>
+        </div>
+      </div>`).join('')
+      : `<div class="empty"><p style="color:var(--muted-fg);">No books of ${Number(d.min_words).toLocaleString()}+ words from your authors right now (or they all have a request waiting).</p></div>`;
+  } catch (e) {
+    box.innerHTML = '<div class="empty"><p style="color:var(--muted-fg);">Could not load suggestions.</p></div>';
+  }
+}
+
+async function openPromoModal(book) {
+  book = (book && book.slug) ? book : null;      // called from a button with no book → blank form
   document.getElementById('promo-story-select').innerHTML = '<option value="">Loading…</option>';
   document.getElementById('promo-tab-select').value = '';
   document.getElementById('promo-section-select').innerHTML = '<option value="">— Choose tab first —</option>';
@@ -4393,6 +4424,8 @@ async function openPromoModal() {
     const stories = (d.results || []).filter(s =>
       s.contract_status === 'signed' || s.contract_status === 'awaiting_signature' || s.contract_status === 'contract_sent'
     );
+    // A suggested book may not be contracted yet: add it so it can be chosen
+    if (book && !stories.some(s => s.slug === book.slug)) stories.unshift({ slug: book.slug, title: book.title });
     const sel = document.getElementById('promo-story-select');
     if (!stories.length) {
       sel.innerHTML = '<option value="">No contracted books available</option>';
@@ -4400,6 +4433,7 @@ async function openPromoModal() {
     }
     sel.innerHTML = '<option value="">— Select a book —</option>' +
       stories.map(s => `<option value="${s.slug}">${s.title}</option>`).join('');
+    if (book) sel.value = book.slug;
   } catch(e) {
     document.getElementById('promo-story-select').innerHTML = '<option value="">Failed to load books</option>';
   }
@@ -4420,16 +4454,16 @@ async function submitPromoRequest() {
   btn.disabled = true; btn.textContent = 'Submitting…';
   try {
     await NUX.post('/editorial/promotion-requests/', { story_slug: slug, tab, section, message });
-    toast('Promotion request submitted to your CE.');
+    toast('Request sent to the Promotion team and your CE.');
     closePromoModal();
     loadMyPromotions();
+    loadPromoSuggestions();
   } catch(e) {
     toast(e.detail || 'Failed to submit request.');
   } finally {
     btn.disabled = false; btn.textContent = 'Submit Request';
   }
 }
-{% endcomment %}
 
 // ── System Notice ─────────────────────────────────────────────────────────
 (async function loadSystemNotice() {

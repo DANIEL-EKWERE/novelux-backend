@@ -3958,6 +3958,45 @@ class TabSectionsView(APIView):
 
 # ── SE Promotion Request submission ───────────────────────────────────────────
 
+@api_view(['GET'])
+@permission_classes([IsSEOrAbove])
+def se_promotion_suggestions(request):
+    """GET /api/editorial/promotion-requests/suggestions/?n=6
+    Books worth promoting from this senior editor's own authors (the ones they
+    can request for): live, at least PROMO_SUGGEST_MIN_WORDS words (default
+    50,000), no request already waiting. Random each time, so different books
+    come up."""
+    from django.conf import settings
+    from apps.editorial.models import SEPromotionRequest
+    from apps.stories.models import Story
+    min_words = int(getattr(settings, 'PROMO_SUGGEST_MIN_WORDS', 50000))
+    try:
+        n = max(1, min(int(request.query_params.get('n', 6)), 12))
+    except (TypeError, ValueError):
+        n = 6
+    waiting = SEPromotionRequest.objects.filter(se=request.user, status='pending').values('story_id')
+    qs = (Story.objects.filter(author__editor_link__assigned_se=request.user,
+                               status__in=['published', 'ongoing', 'completed'], word_count__gte=min_words)
+          .exclude(pk__in=waiting).select_related('author', 'genre').order_by('?')[:n])
+    out = []
+    for st in qs:
+        reasons = [f'{st.word_count:,} words']
+        if st.status == 'completed':
+            reasons.append('Completed')
+        if st.total_ratings and float(st.average_rating or 0) >= 4:
+            reasons.append(f'Rated {float(st.average_rating):.1f}')
+        if st.total_views:
+            reasons.append(f'{st.total_views:,} reads')
+        try:
+            cover = request.build_absolute_uri(st.cover_image.url) if st.cover_image else None
+        except Exception:
+            cover = None
+        out.append({'slug': st.slug, 'title': st.title, 'author': st.author.username, 'cover': cover,
+                    'genre': st.genre.name if st.genre_id else '', 'word_count': st.word_count,
+                    'chapters': st.total_chapters, 'status': st.status, 'reasons': reasons})
+    return Response({'min_words': min_words, 'results': out})
+
+
 @api_view(['GET', 'POST'])
 @permission_classes([IsSEOrAbove])
 def se_promotion_requests(request):
@@ -4034,6 +4073,7 @@ def se_promotion_requests(request):
         message=message,
     )
     _ask_author_for_banner(story)
+    _notify_promotion_reviewers(req)
     return Response({
         'ok':          True,
         'id':          req.id,
@@ -4042,6 +4082,44 @@ def se_promotion_requests(request):
         'section':     req.section,
         'status':      req.status,
     }, status=201)
+
+
+def _notify_promotion_reviewers(req):
+    """A senior editor asked for a promotion: tell the chief editors and the
+    Promotion team (in-app + push, and email). Either side can review it."""
+    import threading
+    from django.conf import settings
+    from django.contrib.auth import get_user_model
+    from django.core.mail import send_mail
+    from django.db import connection
+    from apps.notifications.models import Notification
+    from apps.notifications.services import create_notification
+    se = req.se.get_full_name() or req.se.username
+    title = f'Promotion request: "{req.story.title}"'
+    body = (f'{se} asked to promote "{req.story.title}" in {req.tab.replace("-", " ").title()} → '
+            f'{req.section.replace("-", " ").title()}. Reason: {req.message[:300]}')
+    reviewers = list(get_user_model().objects.filter(role__in=['ce', 'promo'], is_active=True))
+    for u in reviewers:
+        try:
+            create_notification(u, Notification.TYPE_SYSTEM, title, body[:255],
+                                data={'kind': 'promotion_request', 'request_id': req.pk, 'slug': req.story.slug})
+        except Exception:
+            pass
+    emails = [u.email for u in reviewers if u.email]
+    if not emails:
+        return
+
+    def run():
+        try:
+            send_mail(title, body + '\n\nReview it on your dashboard: CE → Promotion Requests, '
+                                  'or Promotion team → Requests. Whoever reviews first handles it.',
+                      None, emails, fail_silently=True)
+        finally:
+            connection.close()
+    if settings.EMAIL_BACKEND.endswith('locmem.EmailBackend'):
+        run()
+    else:
+        threading.Thread(target=run, daemon=True).start()
 
 
 def _ask_author_for_banner(story):
@@ -5583,6 +5661,10 @@ def ce_review_promotion(request, pk):
 
     if action not in ('approved', 'rejected'):
         return Response({'detail': 'action must be approved or rejected.'}, status=400)
+    # The Promotion team gets the same requests: whoever reviews first handles it
+    if req.status != 'pending':
+        who = req.reviewed_by.username if req.reviewed_by_id else 'someone'
+        return Response({'detail': f'This request was already {req.status} by {who}.'}, status=400)
 
     req.status      = action
     req.ce_note     = note

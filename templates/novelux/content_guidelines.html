@@ -139,6 +139,7 @@ footer{border-top:1px solid var(--border);}
       <h2>Overview</h2>
       <p>HuxNovel is home to millions of readers across all ages and backgrounds. These guidelines exist to ensure a safe, enjoyable experience for everyone on the platform. All content — manuscripts, chapter titles, cover images, author bios, and comments — must comply with these rules.</p>
       <p>Violating these guidelines may result in content removal, account suspension, or permanent termination, depending on severity.</p>
+      <p>For advice on writing a book that does well — chapter length, update schedules, free chapters, contracts and promotion — read the <a href="/author-guide/">Author Writing Guide</a>.</p>
     </div>
 
     <div class="section" id="allowed">
@@ -201,8 +202,8 @@ footer{border-top:1px solid var(--border);}
     <div class="section" id="covers">
       <h2>Cover Image Rules</h2>
       <ul>
-        <li>Recommended dimensions: 600×900px (2:3 aspect ratio).</li>
-        <li>File formats: JPG or PNG. Max size: 5MB.</li>
+        <li>Recommended dimensions: 400×600px or larger, in a 2:3 (portrait) shape.</li>
+        <li>File formats: JPG or PNG. Max size: 2MB — use the <i>Compress Image</i> button when uploading if your file is bigger.</li>
         <li>Covers must not contain explicit nudity or graphic violence.</li>
         <li>Covers must not use copyrighted images without a valid licence.</li>
         <li>Text on covers should be minimal and legible at thumbnail size.</li>
@@ -257,6 +258,7 @@ footer{border-top:1px solid var(--border);}
       <a href="/terms/">Terms of Service</a>
       <a href="/cookies/">Cookie Policy</a>
       <a href="/content-guidelines/">Content Guidelines</a>
+      <a href="/author-guide/">Author Guide</a>
       <a href="/faq/">Help Center</a>
       <span>© <span id="year"></span> HuxNovel</span>
     </div>
@@ -265,11 +267,7 @@ footer{border-top:1px solid var(--border);}
 <script>
 document.getElementById('year').textContent = new Date().getFullYear();
 const html = document.documentElement;
-document.getElementById('themeToggle').addEventListener('click', () => {
-  const d = html.classList.contains('dark');
-  html.classList.toggle('dark', !d); html.classList.toggle('light', d);
-});
-html.classList.add('light');
+// The theme toggle is wired once, below (it remembers the reader's choice)
 const sections = document.querySelectorAll('.section');
 const links = document.querySelectorAll('.toc-list a');
 window.addEventListener('scroll', () => {

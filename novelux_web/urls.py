@@ -16,6 +16,7 @@ urlpatterns = [
     path('terms/',                   views.terms,               name='terms'),
     path('cookies/',                 views.cookies_page,        name='cookies'),
     path('content-guidelines/',      views.content_guidelines,  name='content_guidelines'),
+    path('author-guide/',            views.author_guide,        name='author_guide'),
     path('copyright-policy/',        views.copyright_policy,    name='copyright_policy'),
     path('dmca/',                    views.dmca_notice,         name='dmca'),
 

@@ -2724,6 +2724,27 @@ def cookies_page(request):
 def content_guidelines(request):
     return render(request, 'novelux/content_guidelines.html')
 
+
+def author_guide(request):
+    """/author-guide/ — how to write a book that does well on HuxNovel. Figures
+    (contract threshold, bonuses, promotion word count…) come from the live
+    settings so the guide never goes out of date."""
+    from apps.chapters.models import Chapter
+    from apps.stories.models import PlatformSettings
+    b = AUTHOR_BENEFITS
+    try:
+        threshold = PlatformSettings.get_threshold()
+    except Exception:
+        threshold = 5
+    return render(request, 'novelux/author_guide.html', {'g': {
+        'threshold': threshold,
+        'promo_words': getattr(settings, 'PROMO_SUGGEST_MIN_WORDS', 50000),
+        'revenue_share': b['revenue_share'],
+        'long_words': b['long']['min_words'], 'long_bonus': b['long']['bonus'],
+        'short': b['short'],
+        'coin_cost': Chapter._meta.get_field('coin_cost').default,
+    }})
+
 def copyright_policy(request):
     return render(request, 'novelux/copyright_policy.html')
 

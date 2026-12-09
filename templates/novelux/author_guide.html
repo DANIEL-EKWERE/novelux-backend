@@ -1,0 +1,344 @@
+{% load static humanize %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+(function(){
+  try { var t=localStorage.getItem('nux_theme')||(window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'); } catch(e) { var t='light'; }
+  var h=document.documentElement;
+  h.classList.toggle('dark', t==='dark'); h.classList.toggle('light', t!=='dark');
+  window._nuxTheme=t;
+  window._nuxSetTheme=function(v){ window._nuxTheme=v; try{localStorage.setItem('nux_theme',v);}catch(e){} h.classList.toggle('dark',v==='dark'); h.classList.toggle('light',v!=='dark'); };
+})();
+</script>
+<meta charset="UTF-8"/>
+<link rel="icon" type="image/png" href="{% static 'novelux/images/favicon_circle.png' %}">
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Author Writing Guide – HuxNovel</title>
+<meta name="description" content="How to write a book that succeeds on HuxNovel: planning, titles and covers, chapter length, update schedules, free chapters, contracts and getting promoted."/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+:root{--bg:hsl(0 0% 100%);--fg:hsl(0 0% 9%);--primary:hsl(14 62% 38%);--muted:hsl(0 0% 96%);--muted-fg:hsl(0 0% 45%);--border:hsl(0 0% 90%);}
+html.dark{--bg:hsl(240 6% 6%);--fg:hsl(0 0% 90%);--primary:hsl(14 62% 38%);--muted:hsl(240 4% 14%);--muted-fg:hsl(0 0% 50%);--border:hsl(240 4% 26%);}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html{background:var(--bg);scroll-behavior:smooth;}
+body{font-family:'Geist',-apple-system,system-ui,sans-serif;font-size:14px;background:var(--bg);color:var(--fg);-webkit-font-smoothing:antialiased;transition:background .2s,color .2s;}
+a{text-decoration:none;color:inherit;}button{cursor:pointer;font-family:inherit;border:none;background:none;}
+svg{display:inline-block;vertical-align:middle;}
+nav{position:fixed;top:0;z-index:50;width:100%;background:color-mix(in srgb,var(--bg) 95%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--border);padding:0 24px;}
+.nav-inner{max-width:1200px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;height:56px;}
+.nav-brand{display:flex;align-items:center;gap:8px;}
+.nav-logo{width:22px;height:22px;border-radius:22%;background:var(--primary);display:flex;align-items:center;justify-content:center;}
+.nav-brand span{font-size:14px;font-weight:700;letter-spacing:.04em;}
+.theme-toggle{width:32px;height:32px;display:flex;align-items:center;justify-content:center;position:relative;color:color-mix(in srgb,var(--fg) 70%,transparent);}
+.icon-sun,.icon-moon{position:absolute;width:16px;height:16px;transition:opacity .2s,transform .2s;}
+html.light .icon-sun{opacity:1;transform:rotate(0)scale(1);}html.light .icon-moon{opacity:0;transform:rotate(90deg)scale(0);}
+html.dark .icon-sun{opacity:0;transform:rotate(-90deg)scale(0);}html.dark .icon-moon{opacity:1;transform:rotate(0)scale(1);}
+.page-wrap{max-width:1100px;margin:0 auto;padding:88px 24px 80px;display:flex;flex-direction:column;gap:32px;}
+@media(min-width:900px){.page-wrap{display:grid;grid-template-columns:220px 1fr;gap:48px;}}
+.toc{display:none;}@media(min-width:900px){.toc{display:block;position:sticky;top:72px;align-self:start;}}
+.toc-label{font-size:10px;text-transform:uppercase;letter-spacing:.15em;color:var(--muted-fg);margin-bottom:12px;}
+.toc-list{list-style:none;display:flex;flex-direction:column;gap:4px;}
+.toc-list a{font-size:13px;color:var(--muted-fg);padding:5px 8px;display:block;transition:color .15s;border-left:2px solid transparent;}
+.toc-list a:hover,.toc-list a.active{color:var(--primary);border-left-color:var(--primary);}
+.content h1{font-size:clamp(2rem,4vw,3rem);font-weight:500;letter-spacing:-.04em;line-height:1.1;margin-bottom:8px;}
+.legal-meta{font-size:12px;color:var(--muted-fg);margin-bottom:40px;}
+.section{margin-bottom:48px;scroll-margin-top:80px;}
+.section h2{font-size:18px;font-weight:600;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--border);}
+.section h3{font-size:14px;font-weight:600;margin:20px 0 8px;}
+.section p{font-size:14px;line-height:1.8;color:var(--muted-fg);margin-bottom:12px;}
+.section ul{padding-left:20px;margin-bottom:12px;}
+.section li{font-size:14px;line-height:1.8;color:var(--muted-fg);margin-bottom:6px;}
+.section a{color:var(--primary);text-decoration:underline;}
+.allowed{border:1px solid color-mix(in srgb,hsl(142 60% 40%) 30%,transparent);padding:16px 20px;margin-bottom:16px;background:color-mix(in srgb,hsl(142 60% 40%) 5%,transparent);}
+.allowed h3{color:hsl(142 60% 35%);font-size:13px;margin:0 0 8px;}
+html.dark .allowed h3{color:hsl(142 60% 55%);}
+.forbidden{border:1px solid color-mix(in srgb,hsl(0 70% 50%) 30%,transparent);padding:16px 20px;margin-bottom:16px;background:color-mix(in srgb,hsl(0 70% 50%) 5%,transparent);}
+.forbidden h3{color:hsl(0 70% 45%);font-size:13px;margin:0 0 8px;}
+.warning-box{padding:16px 20px;background:color-mix(in srgb,hsl(45 90% 50%) 8%,transparent);border:1px solid color-mix(in srgb,hsl(45 90% 50%) 30%,transparent);margin-bottom:16px;font-size:13px;line-height:1.7;}
+.enforcement-grid{display:grid;grid-template-columns:1fr;gap:12px;margin-top:16px;}
+@media(min-width:640px){.enforcement-grid{grid-template-columns:1fr 1fr;}}
+.enforcement-card{border:1px solid var(--border);padding:18px;}
+.enforcement-card h3{font-size:13px;font-weight:600;color:var(--fg);margin-bottom:6px;}
+.enforcement-card p{font-size:12px;color:var(--muted-fg);line-height:1.6;margin:0;}
+footer{border-top:1px solid var(--border);}
+.footer-inner{max-width:1200px;margin:0 auto;padding:32px 24px;display:flex;flex-direction:column;gap:16px;align-items:center;}
+@media(min-width:768px){.footer-inner{flex-direction:row;justify-content:space-between;}}
+.footer-brand{display:flex;align-items:center;gap:8px;}
+.footer-logo-sm{width:18px;height:18px;border-radius:22%;background:var(--primary);display:flex;align-items:center;justify-content:center;}
+.footer-brand span{font-size:12px;font-weight:700;}
+.footer-links{display:flex;align-items:center;gap:24px;font-size:12px;color:var(--muted-fg);flex-wrap:wrap;justify-content:center;}
+.footer-links a:hover{color:var(--fg);}
+
+    /* Mobile TOC */
+    .toc-mobile{display:block;margin-bottom:24px;}
+    @media(min-width:900px){.toc-mobile{display:none;}}
+    .toc-mobile-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border:1px solid var(--border);font-size:13px;font-weight:500;background:var(--muted);color:var(--fg);cursor:pointer;font-family:inherit;}
+    .toc-mobile-list{border:1px solid var(--border);border-top:none;display:none;flex-direction:column;background:var(--bg);}
+    .toc-mobile-list.open{display:flex;}
+    .toc-mobile-list a{padding:10px 16px;font-size:13px;color:var(--muted-fg);border-bottom:1px solid var(--border);transition:color .15s;}
+    .toc-mobile-list a:last-child{border-bottom:none;}
+    .toc-mobile-list a:hover{color:var(--primary);}
+</style>
+<style>
+.tip{padding:14px 18px;border-left:3px solid var(--primary);background:color-mix(in srgb,var(--primary) 6%,transparent);margin:0 0 16px;font-size:13px;line-height:1.7;color:var(--fg);}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0 18px;}
+.fact{border:1px solid var(--border);padding:14px;}
+.fact b{display:block;font-size:20px;color:var(--fg);letter-spacing:-.02em;}
+.fact span{font-size:12px;color:var(--muted-fg);}
+.check{list-style:none;padding-left:0!important;}
+.check li{padding-left:26px;position:relative;}
+.check li::before{content:"☐";position:absolute;left:2px;color:var(--primary);}
+.cta-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;}
+.cta{display:inline-block;padding:10px 18px;background:var(--primary);color:#fff!important;text-decoration:none!important;font-weight:600;font-size:13px;}
+.cta.alt{background:transparent;color:var(--fg)!important;border:1px solid var(--border);}
+</style>
+<link rel="canonical" href="{{ canonical_url }}"/>
+</head>
+<body>
+<nav>
+  <div class="nav-inner">
+    <a href="/" class="nav-brand">
+      <div class="nav-logo"><img src="{% static 'novelux/images/favicon_circle.png' %}" style="width: 100%; height: 100%; border-radius: 20%;"
+          onerror="this.style.background='hsl(14 62% 38%)';this.removeAttribute('src')" alt="HuxNovel" /></div>
+      <span>HuxNovel</span>
+    </a>
+    <button class="theme-toggle" id="themeToggle">
+      <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+  </div>
+</nav>
+
+<div class="page-wrap">
+  <aside class="toc">
+    <p class="toc-label">On this page</p>
+    <ul class="toc-list">
+      <li><a href="#overview">Overview</a></li>
+      <li><a href="#planning">Plan your story</a></li>
+      <li><a href="#presentation">Title, synopsis & cover</a></li>
+      <li><a href="#opening">Your first chapters</a></li>
+      <li><a href="#chapters">Writing chapters</a></li>
+      <li><a href="#schedule">Updating regularly</a></li>
+      <li><a href="#labels">Genre, tags & age rating</a></li>
+      <li><a href="#earning">Free chapters & earnings</a></li>
+      <li><a href="#contracts">Contracts & editors</a></li>
+      <li><a href="#promotion">Getting promoted</a></li>
+      <li><a href="#mistakes">Mistakes to avoid</a></li>
+      <li><a href="#checklist">Checklist before you publish</a></li>
+    </ul>
+  </aside>
+
+  <main class="content">
+    <h1>Author Writing Guide</h1>
+    <p class="legal-meta">For Authors · How to write a book readers love on HuxNovel</p>
+    <div class="toc-mobile">
+      <button class="toc-mobile-toggle" onclick="toggleMobileToc(this)">
+        <span>On this page</span>
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="toc-mobile-list" id="mobileTocList"><a href="#overview" onclick="closeMobileToc()">Overview</a><a href="#planning" onclick="closeMobileToc()">Plan your story</a><a href="#presentation" onclick="closeMobileToc()">Title, synopsis & cover</a><a href="#opening" onclick="closeMobileToc()">Your first chapters</a><a href="#chapters" onclick="closeMobileToc()">Writing chapters</a><a href="#schedule" onclick="closeMobileToc()">Updating regularly</a><a href="#labels" onclick="closeMobileToc()">Genre, tags & age rating</a><a href="#earning" onclick="closeMobileToc()">Free chapters & earnings</a><a href="#contracts" onclick="closeMobileToc()">Contracts & editors</a><a href="#promotion" onclick="closeMobileToc()">Getting promoted</a><a href="#mistakes" onclick="closeMobileToc()">Mistakes to avoid</a><a href="#checklist" onclick="closeMobileToc()">Checklist before you publish</a></div>
+    </div>
+
+    <div class="section" id="overview">
+      <h2>Overview</h2>
+      <p>This guide is about writing books that readers finish, come back to and pay for on HuxNovel. It sits next to our <a href="/content-guidelines/">Content Guidelines</a>, which cover what's allowed. Read both before you publish.</p>
+      <div class="facts">
+        <div class="fact"><b>1,500–4,000</b><span>words per chapter (500 minimum)</span></div>
+        <div class="fact"><b>{{ g.threshold }} chapters</b><span>before you can apply for a contract</span></div>
+        <div class="fact"><b>{{ g.promo_words|floatformat:"0g" }}+</b><span>words to be suggested for promotion</span></div>
+        <div class="fact"><b>{{ g.revenue_share }}%</b><span>net revenue share (see <a href="/author-benefits/">Author Benefits</a>)</span></div>
+      </div>
+    </div>
+
+    <div class="section" id="planning">
+      <h2>Plan your story</h2>
+      <p>Readers on HuxNovel read on their phones, a chapter at a time, often every day. Stories that do well have a clear hook, a central relationship or conflict that drives every chapter, and enough length to keep readers reading.</p>
+      <h3>Pick your length</h3>
+      <ul>
+        <li><b>Short stories (50,000–80,000 words)</b>: one tight arc, quick payoff. Eligible for the short-story milestone bonuses.</li>
+        <li><b>Long stories (80,000 words and up)</b>: room for slow-burn romance, twists and multiple arcs. Long stories that reach {{ g.long_words|floatformat:"0g" }} words qualify for the long-story bonus.</li>
+        <li>Set your target word count when you create the story so editors know what to expect.</li>
+      </ul>
+      <h3>Know your genre</h3>
+      <p>Werewolf, billionaire, romance and suspense are among the most-read genres on HuxNovel. Read the top books in your genre to learn what readers expect, and then give them something they haven't seen.</p>
+      <div class="tip">Outline your first 10 chapters and your ending before you publish. Books that stall halfway lose readers fast, and editors are less likely to offer a contract.</div>
+    </div>
+
+    <div class="section" id="presentation">
+      <h2>Title, synopsis & cover</h2>
+      <p>Readers decide in seconds. Your title, cover and first lines of synopsis are your advert.</p>
+      <h3>Title</h3>
+      <ul>
+        <li>Short and memorable, saying something about the story: <i>"Rejected by the Alpha"</i> works better than <i>"The Journey"</i>.</li>
+        <li>Avoid ALL CAPS, emoji and symbols. Use normal title case.</li>
+      </ul>
+      <h3>Synopsis</h3>
+      <ul>
+        <li>One or two short paragraphs. Open with the hook: who your main character is, what they want and what stands in their way.</li>
+        <li>End on a question or a promise of what's coming, not a full plot summary.</li>
+        <li>Check spelling carefully. A synopsis with mistakes puts readers off before chapter 1.</li>
+      </ul>
+      <h3>Cover</h3>
+      <ul>
+        <li>Portrait, about <b>400×600 px</b> or larger at the same 2:3 shape, JPG or PNG, up to <b>2 MB</b>. Use the <i>Compress Image</i> button if it's bigger.</li>
+        <li>Keep text minimal and readable at thumbnail size. Covers must follow the <a href="/content-guidelines/#covers">cover rules</a>.</li>
+      </ul>
+      <h3>Promotion banner (optional)</h3>
+      <p>You can also add a wide <b>1200×325 px</b> banner when you create or edit a story. It's only used if your book is promoted on the app's home screen. If you don't add one, we use your cover.</p>
+    </div>
+
+    <div class="section" id="opening">
+      <h2>Your first chapters</h2>
+      <p>Most readers decide whether to continue within the first chapter, and whether to pay within the first few.</p>
+      <ul>
+        <li><b>Start in the action.</b> Open with a scene where something is happening, not with background or a dream.</li>
+        <li><b>Introduce your main character and their problem in chapter 1.</b> Readers should know why to care by the end of it.</li>
+        <li><b>End every chapter on a hook:</b> a question, a reveal or a decision. That's what makes readers tap "next".</li>
+        <li><b>Keep your first chapters free.</b> Readers need to be hooked before they're asked to unlock (see <a href="#earning">Free chapters & earnings</a>).</li>
+      </ul>
+      <div class="tip">Your first chapter is also shown on your book page on the website, where search engines can see it, so it's your best chance to win new readers.</div>
+    </div>
+
+    <div class="section" id="chapters">
+      <h2>Writing chapters</h2>
+      <ul>
+        <li><b>Length:</b> 1,500–4,000 words. Chapters under 500 words aren't accepted, and very long chapters tire readers on phones.</li>
+        <li><b>Titles:</b> start with "Chapter" and a number, for example <i>Chapter 12</i>. You can add a name: <i>Chapter 12: The Betrayal</i>.</li>
+        <li><b>Short paragraphs.</b> Two to four sentences read best on a phone screen.</li>
+        <li><b>Scene breaks:</b> use <i>***</i> or a dash. Don't use rows of blank lines or decorative symbols.</li>
+        <li><b>Dialogue:</b> punctuate it properly and start a new paragraph each time the speaker changes.</li>
+        <li><b>Proofread every chapter.</b> Editors review chapters before they go live, and clean chapters are approved faster.</li>
+      </ul>
+    </div>
+
+    <div class="section" id="schedule">
+      <h2>Updating regularly</h2>
+      <p>Regular updates are the single biggest reason readers stay. When you create a story, you choose how many chapters you'll publish each week. Keep that promise.</p>
+      <ul>
+        <li>Pick a schedule you can keep (for example 3 chapters a week, Mon/Wed/Fri) rather than an ambitious one you'll miss.</li>
+        <li>Write ahead. Having 5–10 chapters ready means a busy week doesn't break your schedule.</li>
+        <li>Followers are notified when you publish a new chapter, so every update brings readers back.</li>
+        <li>If you need a break, say so in your story so readers know you're coming back.</li>
+      </ul>
+    </div>
+
+    <div class="section" id="labels">
+      <h2>Genre, tags & age rating</h2>
+      <ul>
+        <li><b>Genre:</b> choose the one that best fits. It decides which tabs and sections your book can appear in (for example Werewolf or Billionaire).</li>
+        <li><b>Tags:</b> pick the ones that honestly describe the story (alpha, second chance, revenge…). Misleading tags bring readers who leave after one chapter.</li>
+        <li><b>Age rating:</b> set it truthfully. Books with explicit sexual content must be marked <b>explicit</b>, and explicit books are always rated <b>18+</b>.</li>
+      </ul>
+      <div class="warning-box">Explicit books are only shown when HuxNovel has explicit content switched on, and never to readers with a parental lock. If your book isn't explicit, don't mark it. If it is, you must mark it. Mislabelled books can be removed (see <a href="/content-guidelines/#restricted">Restricted content</a>).</div>
+    </div>
+
+    <div class="section" id="earning">
+      <h2>Free chapters & earnings</h2>
+      <p>You choose the chapter where locking starts. Chapters before it are free; from that chapter on, readers unlock each chapter with coins (<b>{{ g.coin_cost }} coins</b> per chapter by default), and VIP members read through the VIP pool.</p>
+      <ul>
+        <li><b>Give readers enough free chapters to get hooked</b> before the first locked one. Locking too early loses readers; locking too late gives away the story.</li>
+        <li><b>The chapter just before the lock should end on your strongest hook.</b></li>
+        <li>You earn from chapter unlocks, VIP reads and gifts readers send you. Contracted authors get <b>{{ g.revenue_share }}% net revenue share</b>.</li>
+        <li><b>Bonuses:</b> long stories that reach {{ g.long_words|floatformat:"0g" }} words can earn a ${{ g.long_bonus }} bonus, and short stories earn {% for m in g.short %}${{ m.bonus }} at ${{ m.target }} in royalties{% if not forloop.last %} and {% endif %}{% endfor %}. Full terms are on <a href="/author-benefits/">Author Benefits</a>.</li>
+      </ul>
+    </div>
+
+    <div class="section" id="contracts">
+      <h2>Contracts & editors</h2>
+      <p>Every author is supported by a senior editor (SE), who reviews your chapters and helps your book grow.</p>
+      <ul>
+        <li><b>Applying:</b> after your book reaches <b>{{ g.threshold }} chapters</b>, your dashboard tells you that you can apply for a contract. Your SE reviews the book, and the chief editor sends the contract.</li>
+        <li><b>What editors look for:</b> a strong opening, a clear hook, regular updates, clean writing and a story with room to grow.</li>
+        <li><b>Revision requests:</b> if your editor asks for changes, make them and resubmit. It's normal and usually quick.</li>
+        <li><b>Already successful elsewhere?</b> If your book performs well on another platform, add the link when you create it. It can fast-track your review.</li>
+      </ul>
+    </div>
+
+    <div class="section" id="promotion">
+      <h2>Getting promoted</h2>
+      <p>HuxNovel's Promotion team places books on home-screen shelves, genre sections, banners, pop-ups and push notifications. Your editor can request a promotion for your book. These books are the most likely to be chosen:</p>
+      <ul>
+        <li><b>{{ g.promo_words|floatformat:"0g" }}+ words.</b> Books this long are automatically suggested to editors for promotion. Readers who arrive from a promotion need plenty to read.</li>
+        <li><b>Updated regularly,</b> or completed. A promoted book that stops updating wastes the spot.</li>
+        <li><b>Well rated</b> by readers, with good reviews and comments.</li>
+        <li><b>Great presentation:</b> a strong cover, synopsis and first chapter, plus a promotion banner if you have one.</li>
+      </ul>
+      <div class="tip">You'll be notified when your book is put forward for promotion. That's a great time to add a promotion banner if you haven't already.</div>
+    </div>
+
+    <div class="section" id="mistakes">
+      <h2>Mistakes to avoid</h2>
+      <ul>
+        <li>Long, slow openings full of background before anything happens.</li>
+        <li>Very short chapters, or several tiny chapters instead of one good one.</li>
+        <li>Going silent for weeks. Readers move on to books that update.</li>
+        <li>Locking chapters before readers are hooked.</li>
+        <li>Wrong genre, misleading tags or a wrong age rating.</li>
+        <li>Copying another author's work, or a cover you don't have rights to (see our <a href="/copyright-policy/">Copyright Policy</a>).</li>
+      </ul>
+    </div>
+
+    <div class="section" id="checklist">
+      <h2>Checklist before you publish</h2>
+      <ul class="check">
+        <li>Clear, memorable title</li>
+        <li>Synopsis that opens with the hook</li>
+        <li>Portrait cover (400×600 px or larger, up to 2 MB) that follows the cover rules</li>
+        <li>Correct genre, honest tags and the right age rating (explicit = 18+)</li>
+        <li>Target word count and weekly chapter schedule set</li>
+        <li>First chapter starts in the action and ends on a hook</li>
+        <li>Chapters of 1,500–4,000 words, titled "Chapter 1", "Chapter 2"…</li>
+        <li>Free chapters chosen, with a strong hook before the first locked chapter</li>
+        <li>Several chapters written ahead</li>
+        <li>Optional: a 1200×325 px promotion banner</li>
+      </ul>
+      <div class="cta-row">
+        <a class="cta" href="/dashboard/">Go to your author dashboard</a>
+        <a class="cta alt" href="/become-author/">Become an author</a>
+      </div>
+    </div>
+  </main>
+</div>
+
+<footer>
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <div class="footer-logo-sm"><img src="{% static 'novelux/images/favicon_circle.png' %}" style="width: 100%; height: 100%; border-radius: 20%;"
+          onerror="this.style.background='hsl(14 62% 38%)';this.removeAttribute('src')" alt="HuxNovel" /></div>
+      <span>HuxNovel</span>
+    </div>
+    <div class="footer-links">
+      <a href="/privacy/">Privacy Policy</a>
+      <a href="/terms/">Terms of Service</a>
+      <a href="/cookies/">Cookie Policy</a>
+      <a href="/content-guidelines/">Content Guidelines</a>
+      <a href="/author-guide/">Author Guide</a>
+      <a href="/faq/">Help Center</a>
+      <span>© <span id="year"></span> HuxNovel</span>
+    </div>
+  </div>
+</footer>
+<script>
+document.getElementById('year').textContent = new Date().getFullYear();
+document.getElementById('themeToggle').addEventListener('click', function () {
+  window._nuxSetTheme(window._nuxTheme === 'dark' ? 'light' : 'dark');
+});
+const sections = document.querySelectorAll('.section');
+const links = document.querySelectorAll('.toc-list a');
+window.addEventListener('scroll', () => {
+  let cur = '';
+  sections.forEach(s => { if (window.scrollY >= s.offsetTop - 100) cur = s.id; });
+  links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + cur));
+});
+function toggleMobileToc(btn) {
+  const list = document.getElementById('mobileTocList');
+  list.classList.toggle('open');
+  const svg = btn.querySelector('svg');
+  if (svg) svg.style.transform = list.classList.contains('open') ? 'rotate(180deg)' : '';
+}
+function closeMobileToc() { const l = document.getElementById('mobileTocList'); if (l) l.classList.remove('open'); }
+</script>
+</body>
+</html>

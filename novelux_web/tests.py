@@ -580,3 +580,23 @@ class MailRelayEnvFileTests(TestCase):
             spec.loader.exec_module(app)
             self.assertEqual(os.environ['RELAY_SECRET'], 'z' * 30)
             self.assertEqual(os.environ['SMTP_PASSWORD'], 'pw')
+
+
+class AuthorGuideTests(TestCase):
+    def test_guide_uses_live_figures(self):
+        from apps.stories.models import PlatformSettings
+        r = self.client.get('/author-guide/')
+        self.assertEqual(r.status_code, 200)
+        html = r.content.decode()
+        self.assertIn('<title>Author Writing Guide – HuxNovel</title>', html)
+        self.assertIn('5 chapters', html)                       # default contract threshold
+        self.assertIn('50,000+', html)                          # promotion suggestion length
+        self.assertIn('150,000 words', html)                    # long-story bonus
+        self.assertIn('20 coins', html)
+        self.assertIn('$50 at $100 in royalties and $120 at $500', html)
+        PlatformSettings.objects.filter(pk=1).update(review_threshold=8)
+        self.assertIn('8 chapters', self.client.get('/author-guide/').content.decode())
+
+    def test_guide_is_linked_and_in_the_sitemap(self):
+        self.assertIn('/author-guide/', self.client.get('/content-guidelines/').content.decode())
+        self.assertIn('/author-guide/', self.client.get('/sitemap-static.xml').content.decode())

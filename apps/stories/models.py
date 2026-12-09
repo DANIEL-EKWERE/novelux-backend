@@ -409,6 +409,13 @@ class Story(models.Model):
                 if not Story.objects.filter(book_code=code).exists():
                     self.book_code = code
                     break
+        # Explicit books are always 18+, however they were edited (admin,
+        # CE/SE edit screens, API) — also when only some fields are saved
+        if self.is_explicit and self.age_rating != '18+':
+            self.age_rating = '18+'
+            fields = kwargs.get('update_fields')
+            if fields is not None and 'age_rating' not in fields:
+                kwargs['update_fields'] = list(fields) + ['age_rating']
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -624,6 +631,14 @@ def viewer_pin_locked(user=None):
         and getattr(user, 'is_authenticated', False)
         and getattr(user, 'restricted_mode_enabled', False)
     )
+
+
+def hidden_from_public(story):
+    """True when the app must not show or advertise this book to readers in
+    general — the same rules as exclude_explicit (explicit while the switch is
+    off, taken down, deactivated genre, banned author). Used where there's no
+    single viewer, e.g. pushes."""
+    return story is None or explicit_blocked(story, None)
 
 
 def explicit_blocked(story, user=None, request=None):

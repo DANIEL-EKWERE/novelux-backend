@@ -277,9 +277,11 @@ class PublicProfileView(generics.RetrieveAPIView):
         # Attach published stories + aggregate stats for authors
         from apps.stories.models import Story
         from django.db.models import Sum
-        stories_qs = Story.objects.filter(
+        from apps.stories.views import exclude_explicit
+        # Same gate as the rest of the app (the author still sees all their own)
+        stories_qs = exclude_explicit(Story.objects.filter(
             author=user,
-        ).exclude(status='draft').select_related('genre').prefetch_related('tags').order_by('-total_views')
+        ).exclude(status='draft'), request.user).select_related('genre').prefetch_related('tags').order_by('-total_views')
 
         agg = stories_qs.aggregate(
             total_words=Sum('word_count'),

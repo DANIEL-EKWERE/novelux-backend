@@ -281,8 +281,10 @@ class FeaturedAuthorSerializer(serializers.ModelSerializer):
 
     def get_stories(self, obj):
         from .models import Story
-        stories = Story.objects.exclude(status=Story.STATUS_DRAFT)\
-                               .filter(author=obj.user)\
+        from .views import exclude_explicit
+        request = self.context.get('request')
+        stories = exclude_explicit(Story.objects.exclude(status=Story.STATUS_DRAFT).filter(author=obj.user),
+                                   getattr(request, 'user', None))\
                                .select_related('genre')\
                                .prefetch_related('tags')\
                                .order_by('-total_views')[:5]

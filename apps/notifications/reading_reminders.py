@@ -85,7 +85,10 @@ def send_due(now=None):
         nxt = (Chapter.objects.filter(story=r.story, is_published=True, chapter_number__gt=r.chapter_number)
                .order_by('chapter_number').values_list('chapter_number', flat=True).first())
         fields = {'handled_read_at': r.last_read_at}
-        if nxt and r.story.status != 'draft':
+        from apps.stories.models import explicit_blocked
+        # Not for a book the app now hides from this reader (explicit while the
+        # switch is off, taken down, their parental lock…)
+        if nxt and r.story.status != 'draft' and not explicit_blocked(r.story, r.user):
             ctx = {'story': r.story.title, 'chapter': nxt,
                    'name': r.user.first_name or r.user.username}
             try:

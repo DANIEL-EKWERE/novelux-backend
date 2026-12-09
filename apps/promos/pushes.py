@@ -51,6 +51,12 @@ def send(push_id):
     if not PromoPush.objects.filter(pk=push_id, status=PromoPush.ST_SCHEDULED).update(status=PromoPush.ST_SENDING):
         return
     push = PromoPush.objects.select_related('story').get(pk=push_id)
+    from apps.stories.models import hidden_from_public
+    if push.link_type != 'web' and hidden_from_public(push.story):
+        # The app hides this book now (explicit while the switch is off, taken down…): don't send
+        logger.warning('Promotion push %s not sent: its book is hidden in the app', push_id)
+        PromoPush.objects.filter(pk=push_id).update(status=PromoPush.ST_FAILED, sent_at=timezone.now())
+        return
     image = _url(push.image) or (_url(push.story.cover_image) if push.story_id else '')
     data, ok, bad = payload(push), 0, 0
     try:

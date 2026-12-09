@@ -18,6 +18,9 @@ def notify_followers_new_chapter(chapter_id: int):
 
     story   = chapter.story
     author  = story.author
+    from apps.stories.models import hidden_from_public
+    if hidden_from_public(story):      # the app doesn't show this book: don't advertise it
+        return
     followers = Follow.objects.filter(following=author).select_related('follower')
 
     notifications = [

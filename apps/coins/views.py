@@ -61,8 +61,12 @@ class ReadingHistoryView(APIView):
         from .models      import ReadingHistory
         from .serializers import ReadingHistorySerializer
  
+        from apps.stories.models import Story
+        from apps.stories.views import exclude_explicit
+        # Hidden books (explicit while the switch is off, taken down…) drop out
         history = ReadingHistory.objects.filter(
-            user=request.user
+            user=request.user,
+            story__in=exclude_explicit(Story.objects.all(), request.user),
         ).select_related('story', 'story__genre')
  
         page  = int(request.query_params.get('page', 1))

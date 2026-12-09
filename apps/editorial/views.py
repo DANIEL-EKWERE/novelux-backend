@@ -5830,6 +5830,10 @@ def ce_story_push(request, slug):
         return Response({'detail': 'target must be all, bookmarked, or author_followers.'}, status=400)
 
     story = get_object_or_404(Story, slug=slug)
+    from apps.stories.models import hidden_from_public
+    if hidden_from_public(story):
+        return Response({'detail': 'This book is hidden in the app (explicit while explicit content is off, '
+                                   'or taken down), so it can\'t be pushed.'}, status=400)
     image_url = ''
     if story.cover_image:
         try:

@@ -288,7 +288,9 @@ def _context(users, now):
             c['reading'][h['user_id']] = (h['story_id'], h['chapter_number'], h['read_at'])
     story_ids = {v[0] for v in c['reading'].values()}
     from apps.stories.models import Story
-    stories = {s['id']: s for s in Story.objects.filter(pk__in=story_ids).exclude(status__in=['draft', 'rejected'])
+    from apps.stories.views import exclude_explicit
+    stories = {s['id']: s for s in exclude_explicit(Story.objects.filter(pk__in=story_ids)
+                                                    .exclude(status__in=['draft', 'rejected']))
                .exclude(author__is_banned=True).values('id', 'slug', 'title', 'genre_id', 'genre__name')}
     last_ch = dict(Chapter.objects.filter(story_id__in=story_ids, is_published=True).values('story_id')
                    .annotate(m=Max('chapter_number')).values_list('story_id', 'm'))

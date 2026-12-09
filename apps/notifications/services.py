@@ -222,6 +222,9 @@ def on_tip_received(author, tipper_name: str, gift_label: str, story_title: str)
 def on_new_chapter(story, chapter_title: str):
     """Bookmarkers get an in-app notification + push. Every other reader
     gets a push-only broadcast so no one misses a new chapter."""
+    from apps.stories.models import hidden_from_public
+    if hidden_from_public(story):      # hidden in the app (explicit while the switch is off, taken down…)
+        return
     bookmarker_ids = list(story.bookmarked_by.values_list('user_id', flat=True))
     if bookmarker_ids:
         notifications = [
@@ -284,6 +287,9 @@ def on_book_signed_live(story):
     """A newly signed book went live: bookmarkers get an in-app notification
     + push, every other reader a push. Shows the book itself — title,
     synopsis and cover — rather than the author's name."""
+    from apps.stories.models import hidden_from_public
+    if hidden_from_public(story):
+        return
     bookmarker_ids = list(story.bookmarked_by.values_list('user_id', flat=True))
     title = f'📖 {story.title}'
     blurb = _story_blurb(story)

@@ -860,7 +860,9 @@ class MyBookmarksView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return Story.objects.filter(bookmarked_by__user=self.request.user)
+        # Books that became hidden (explicit while the switch is off, taken
+        # down…) drop out of the library like everywhere else in the app
+        return exclude_explicit(Story.objects.filter(bookmarked_by__user=self.request.user), self.request.user)
 
     def list(self, request, *args, **kwargs):
         from django.db.models import Max
@@ -1020,10 +1022,16 @@ class PromoBannersView(APIView):
         from django.db.models import Q
         from django.utils import timezone
         now = timezone.now()
-        banners = (PromoBanner.objects.filter(is_active=True)
-                   .filter(Q(starts_at__isnull=True) | Q(starts_at__lte=now))
-                   .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now)))
-        if not banners.exists():
+        banners = list(PromoBanner.objects.filter(is_active=True)
+                       .filter(Q(starts_at__isnull=True) | Q(starts_at__lte=now))
+                       .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now)))
+        # A banner for a book the app hides (explicit while the switch is off,
+        # taken down…) is left out like the book itself
+        slugs = {b.slug for b in banners if b.slug}
+        if slugs:
+            visible = set(published_stories(request.user).filter(slug__in=slugs).values_list('slug', flat=True))
+            banners = [b for b in banners if not b.slug or b.slug in visible]
+        if not banners:
             # Fallback hardcoded
             return Response([
                 {'id': 1, 'title': 'New Arrivals This Week',
@@ -1645,15 +1653,14 @@ class ExploreTabView(APIView):
         if tab:
             pinned_pks = self._pinned_ids(tab, sec_slug)
             if pinned_pks:
+                # Pinned books pass the same gate as everything else in the app:
+                # no drafts, nothing explicit while the switch is off, nothing
+                # taken down or by a banned author (exclude_explicit)
+                visible = set(published_stories(request.user).filter(pk__in=pinned_pks)
+                              .values_list('pk', flat=True))
+                pinned_pks = [pk for pk in pinned_pks if pk in visible]
+            if pinned_pks:
                 from django.db.models import Case, When, IntegerField
-                pinned_qs = Story.objects.filter(
-                    pk__in=pinned_pks
-                ).select_related('genre').prefetch_related('tags').annotate(
-                    pin_order=Case(
-                        *[When(pk=pk, then=i) for i, pk in enumerate(pinned_pks)],
-                        default=999, output_field=IntegerField()
-                    )
-                ).order_by('pin_order')
                 # Merge: pinned first, then algorithmic (excluding already-pinned)
                 algo_pks = list(qs.exclude(pk__in=pinned_pks).values_list('pk', flat=True)[:limit])
                 merged_pks = pinned_pks + algo_pks

@@ -387,15 +387,14 @@ def users(request):
     if p.get('role'):
         qs = qs.filter(role=p['role'])
     status = p.get('status')
+    # "Last seen" is stored on each user (kept by the visit worker), so these
+    # filters and the default sort never search the whole visit log
     if status == 'online':
-        qs = qs.filter(pk__in=PageVisit.objects.filter(
-            created_at__gte=now - timedelta(minutes=ONLINE_MINUTES), user__isnull=False).values('user'))
+        qs = qs.filter(last_seen__gte=now - timedelta(minutes=ONLINE_MINUTES))
     elif status == 'active7':
-        qs = qs.filter(pk__in=PageVisit.objects.filter(
-            created_at__gte=now - timedelta(days=7), user__isnull=False).values('user'))
+        qs = qs.filter(last_seen__gte=now - timedelta(days=7))
     elif status == 'dormant':
-        qs = qs.exclude(pk__in=PageVisit.objects.filter(
-            created_at__gte=now - timedelta(days=30), user__isnull=False).values('user'))
+        qs = qs.filter(Q(last_seen__lt=now - timedelta(days=30)) | Q(last_seen__isnull=True))
     elif status == 'vip':
         qs = qs.filter(is_vip=True)
     elif status == 'banned':
@@ -405,19 +404,8 @@ def users(request):
     if p.get('country'):
         qs = qs.filter(pk__in=PageVisit.objects.filter(country=p['country'], user__isnull=False).values('user'))
 
-    last_pv = PageVisit.objects.filter(user=OuterRef('pk')).order_by('-created_at')
-    last_geo = PageVisit.objects.filter(user=OuterRef('pk')).exclude(country='').order_by('-created_at')
-    qs = qs.annotate(
-        last_seen=Subquery(last_pv.values('created_at')[:1]),
-        last_path=Subquery(last_pv.values('path')[:1]),
-        country=Subquery(last_geo.values('country')[:1]),
-        country_code=Subquery(last_geo.values('country_code')[:1]),
-        city=Subquery(last_geo.values('city')[:1]),
-        last_os=Subquery(last_pv.values('os')[:1]),
-        last_device=Subquery(last_pv.values('device_type')[:1]),
-        spent=Subquery(Purchase.objects.filter(user=OuterRef('pk'), status=Purchase.STATUS_COMPLETED)
-                       .values('user').annotate(t=Sum('amount_paid_usd')).values('t')[:1]),
-    )
+    spent_sq = Subquery(Purchase.objects.filter(user=OuterRef('pk'), status=Purchase.STATUS_COMPLETED)
+                        .values('user').annotate(t=Sum('amount_paid_usd')).values('t')[:1])
     from django.db.models import F
     sort = p.get('sort', 'last_seen')
     if sort == 'joined':
@@ -425,7 +413,7 @@ def users(request):
     elif sort == 'coins':
         qs = qs.order_by('-coin_balance', '-date_joined')
     elif sort == 'spent':
-        qs = qs.order_by(F('spent').desc(nulls_last=True), '-date_joined')
+        qs = qs.annotate(spent=spent_sq).order_by(F('spent').desc(nulls_last=True), '-date_joined')
     else:
         qs = qs.order_by(F('last_seen').desc(nulls_last=True), '-date_joined')
 
@@ -435,9 +423,23 @@ def users(request):
         page = 1
     size = 50
     total = qs.count()
-    rows = list(qs[(page - 1) * size: page * size])
+    ids = list(qs.values_list('pk', flat=True)[(page - 1) * size: page * size])
+
+    # Details only for the people on this page (uses the user + time index)
+    last_pv = PageVisit.objects.filter(user=OuterRef('pk')).order_by('-created_at')
+    last_geo = PageVisit.objects.filter(user=OuterRef('pk')).exclude(country='').order_by('-created_at')
+    by_id = {u.pk: u for u in User.objects.filter(pk__in=ids).annotate(
+        last_path=Subquery(last_pv.values('path')[:1]),
+        country=Subquery(last_geo.values('country')[:1]),
+        country_code=Subquery(last_geo.values('country_code')[:1]),
+        city=Subquery(last_geo.values('city')[:1]),
+        last_os=Subquery(last_pv.values('os')[:1]),
+        last_device=Subquery(last_pv.values('device_type')[:1]),
+        spent=spent_sq,
+    )}
+    rows = [by_id[i] for i in ids if i in by_id]
     platforms = {}
-    for uid, plat in UserDevice.objects.filter(user_id__in=[u.pk for u in rows]).values_list('user_id', 'platform'):
+    for uid, plat in UserDevice.objects.filter(user_id__in=ids).values_list('user_id', 'platform'):
         platforms.setdefault(uid, plat)
     online_cut = now - timedelta(minutes=ONLINE_MINUTES)
     return Response({

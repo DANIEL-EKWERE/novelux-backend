@@ -1,5 +1,7 @@
-import threading
 import logging
+import os
+import queue
+import threading
 
 logger = logging.getLogger(__name__)
 
@@ -93,24 +95,76 @@ def _geo_lookup(ip):
         return '', '', ''
 
 
+# ── Saving visits ─────────────────────────────────────────────────────────────
+# One background worker per server process saves visits in small batches,
+# using ONE database connection that it closes after each batch. (It used to
+# start a thread per request, each leaving its own connection open — enough
+# to fill the database's connection slots under load.)
+_QUEUE_MAX = 10_000          # visits waiting; beyond this new ones are dropped
+_BATCH = 200
+_queue = queue.Queue(maxsize=_QUEUE_MAX)
+_worker = {'thread': None, 'pid': None}
+_worker_lock = threading.Lock()
+
+
+def _save_batch(rows, close=True):
+    from django.db import connections
+    from apps.analytics.models import PageVisit
+    try:
+        PageVisit.objects.bulk_create([PageVisit(**r) for r in rows], batch_size=_BATCH)
+        # Keep users' "last seen" up to date (one UPDATE per batch)
+        uids = {r['user_id'] for r in rows if r.get('user_id')}
+        if uids:
+            from django.contrib.auth import get_user_model
+            from django.utils import timezone
+            get_user_model().objects.filter(pk__in=uids).update(last_seen=timezone.now())
+    except Exception as e:
+        logger.warning('Analytics: %d visit(s) not saved: %s', len(rows), e)
+    finally:
+        if close:
+            connections.close_all()      # the worker never holds a connection while idle
+
+
+def _drain():
+    while True:
+        rows = [_queue.get()]            # wait for the next visit
+        while len(rows) < _BATCH:
+            try:
+                rows.append(_queue.get_nowait())
+            except queue.Empty:
+                break
+        _save_batch(rows)
+
+
+def _ensure_worker():
+    """Start the worker in this process (gunicorn forks workers, so each one
+    needs its own)."""
+    t = _worker['thread']
+    if t is not None and t.is_alive() and _worker['pid'] == os.getpid():
+        return
+    with _worker_lock:
+        t = _worker['thread']
+        if t is not None and t.is_alive() and _worker['pid'] == os.getpid():
+            return
+        t = threading.Thread(target=_drain, daemon=True, name='analytics-visits')
+        t.start()
+        _worker.update(thread=t, pid=os.getpid())
+
+
 def _record(ip, path, referrer, device_type, browser, os_name,
             country, country_code, city, user_id):
+    row = dict(ip_address=ip, path=path[:500], referrer=(referrer or '')[:500], device_type=device_type,
+               browser=(browser or '')[:80], os=(os_name or '')[:80], country=country,
+               country_code=country_code, city=city, user_id=user_id)
+    from django.conf import settings
+    if getattr(settings, 'ANALYTICS_RECORD_INLINE', False):    # tests: save straight away
+        _save_batch([row], close=False)
+        return
+    _ensure_worker()
     try:
-        from apps.analytics.models import PageVisit
-        PageVisit.objects.create(
-            ip_address   = ip,
-            path         = path[:500],
-            referrer     = (referrer or '')[:500],
-            device_type  = device_type,
-            browser      = (browser or '')[:80],
-            os           = (os_name or '')[:80],
-            country      = country,
-            country_code = country_code,
-            city         = city,
-            user_id      = user_id,
-        )
-    except Exception as e:
-        logger.debug('Analytics record error: %s', e)
+        _queue.put_nowait(row)
+    except queue.Full:
+        logger.warning('Analytics: visit queue full, dropping a visit')
 
 
 class AnalyticsMiddleware:
@@ -140,13 +194,8 @@ class AnalyticsMiddleware:
 
             country, country_code, city = _geo_lookup(ip)
 
-            t = threading.Thread(
-                target=_record,
-                args=(ip, path, referrer, device_type, browser, os_name,
-                      country, country_code, city, user_id),
-                daemon=True,
-            )
-            t.start()
+            _record(ip, path, referrer, device_type, browser, os_name,
+                    country, country_code, city, user_id)
 
         except Exception as e:
             logger.debug('AnalyticsMiddleware error: %s', e)

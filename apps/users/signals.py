@@ -1,3 +1,4 @@
+from config.background import run_in_background
 import threading
 import logging
 
@@ -16,7 +17,7 @@ def on_user_created(sender, instance, created, **kwargs):
         def _send():
             import time; time.sleep(5)
             on_user_signup(instance)
-        threading.Thread(target=_send, daemon=True).start()
+        run_in_background(_send)
 
 
 @receiver(post_save, sender='users.AuthorKYC')
@@ -49,4 +50,4 @@ def on_kyc_submitted(sender, instance, created, **kwargs):
         process_kyc_ocr.delay(kyc_id)
     except Exception:
         # Celery not reachable — run synchronously in a background thread
-        threading.Thread(target=_run_in_thread, daemon=True).start()
+        run_in_background(_run_in_thread)

@@ -809,6 +809,9 @@ class User(AbstractUser):
 
     email       = models.EmailField(unique=True)
     role        = models.CharField(max_length=10, choices=ROLE_CHOICES, default=ROLE_READER)
+    # Last request to the site or app — kept by the analytics visit worker, so
+    # "last seen" lists don't have to search the whole visit log
+    last_seen   = models.DateTimeField(null=True, blank=True, db_index=True)
     avatar      = models.ImageField(upload_to='avatars/', blank=True, null=True)
     bio         = models.TextField(blank=True)
     coin_balance  = models.PositiveIntegerField(default=0)

@@ -35,6 +35,8 @@ class PageVisit(models.Model):
         db_table = 'page_visits'
         ordering = ['-created_at']
         indexes  = [
+            # a person's latest visits (master dashboard: last page, country…)
+            models.Index(fields=['user', '-created_at'], name='page_visits_user_recent'),
             models.Index(fields=['created_at', 'country']),
             models.Index(fields=['created_at', 'device_type']),
         ]

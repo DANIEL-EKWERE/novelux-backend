@@ -2512,6 +2512,7 @@
 #     return 'Something went wrong. Please try again.'
 
 
+from config.background import run_in_background
 from django.shortcuts import render, redirect
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.http import require_POST, require_http_methods
@@ -2865,7 +2866,7 @@ def _send_dmca_emails(notice):
     if settings.EMAIL_BACKEND.endswith('locmem.EmailBackend'):     # tests: send inline
         run()
     else:
-        threading.Thread(target=run, daemon=True).start()
+        run_in_background(run)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -4620,8 +4621,7 @@ def ce_invite_create_web(request):
         except Exception as _e:
             _log.error('Invite email failed for invite %s: %s', _invite_id, _e)
 
-    t = threading.Thread(target=_send_invite_email_async, daemon=True)
-    t.start()
+    run_in_background(_send_invite_email_async)
 
     return JsonResponse({
         'ok':         True,
@@ -4744,7 +4744,7 @@ def ajax_forgot_password(request):
             import logging
             logging.getLogger(__name__).error('Password reset email failed for %s: %s', email, e)
 
-    threading.Thread(target=_send, daemon=True).start()
+    run_in_background(_send)
     return JsonResponse({'ok': True, 'message': 'If an account with that email exists, a reset link has been sent.'})
 
 

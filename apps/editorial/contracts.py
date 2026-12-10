@@ -1,4 +1,5 @@
 """Contract templates and sending — shared by the SE and CE send paths."""
+from config.background import run_in_background
 import html
 import logging
 import threading
@@ -127,4 +128,4 @@ def _email_author_async(story, contract_type, note):
         except Exception as e:
             log.error('Contract email failed for %s: %s', slug, e)
 
-    threading.Thread(target=_send, daemon=True).start()
+    run_in_background(_send)

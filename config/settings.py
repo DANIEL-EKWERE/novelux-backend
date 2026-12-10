@@ -134,7 +134,7 @@ DATABASES = {
          'PORT': '5432',#config('DB_PORT', default='5432'),
          # Reuse connections across requests instead of a new TLS handshake
          # to RDS each time; health checks drop connections that went stale.
-         'CONN_MAX_AGE': 60,
+         'CONN_MAX_AGE': 30,
          'CONN_HEALTH_CHECKS': True,
      }
  }

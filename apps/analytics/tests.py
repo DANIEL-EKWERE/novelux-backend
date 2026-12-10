@@ -41,6 +41,10 @@ class MasterDashboardTests(TestCase):
             v = PageVisit.objects.create(user=user, path=path, ip_address='10.0.0.5', country='Nigeria',
                                          country_code='NG', city='Lagos', device_type='mobile', os='Android')
             PageVisit.objects.filter(pk=v.pk).update(created_at=now - timedelta(minutes=mins))
+        # The visit worker (and the backfill migration) keep users' last_seen
+        from django.db.models import Max
+        for row in PageVisit.objects.filter(user__isnull=False).values('user').annotate(m=Max('created_at')):
+            User.objects.filter(pk=row['user']).update(last_seen=row['m'])
         self.client = APIClient()
         self.client.force_authenticate(self.admin)
 
@@ -381,3 +385,77 @@ class InvestorReturnsTests(TestCase):
         self.assertEqual(self.c.patch(f'/api/investor/stakes/{self.stake.pk}/', {'percentage': '50'},
                                       format='json').status_code, 403)
         self.assertEqual(self.c.get(f'/api/investor/returns/?stake={self.stake.pk + 1}').data['mode'], 'investor')
+
+
+class VisitRecordingTests(TestCase):
+    """Visits are saved by one background worker with one connection, not a
+    thread (and a database connection) per request."""
+
+    def test_one_worker_saves_batches_and_closes_its_connection(self):
+        import threading
+        from unittest import mock
+        from apps.analytics import middleware as mw
+        saved = []
+        with mock.patch.object(mw, '_save_batch', side_effect=lambda rows, close=True: saved.extend(rows)):
+            before = threading.active_count()
+            for i in range(50):
+                mw._record(f'10.0.0.{i}', '/explore/', '', 'mobile', 'Chrome', 'Android', 'Nigeria', 'NG', 'Lagos', None)
+            for _ in range(100):
+                if len(saved) == 50:
+                    break
+                threading.Event().wait(0.02)
+            after = threading.active_count()
+        self.assertEqual(len(saved), 50)
+        self.assertLessEqual(after - before, 1)          # at most the one worker thread, not 50
+
+    @override_settings(ANALYTICS_RECORD_INLINE=True)
+    def test_inline_mode_saves_straight_away(self):
+        from apps.analytics import middleware as mw
+        mw._record('1.2.3.4', '/faq/', '', 'desktop', 'Firefox', 'Linux', '', '', '', None)
+        self.assertTrue(PageVisit.objects.filter(path='/faq/', ip_address='1.2.3.4').exists())
+
+    def test_background_helper_closes_the_threads_connection(self):
+        from unittest import mock
+        from config.background import run_in_background
+        done = []
+        with mock.patch('config.background.connections') as conns:
+            run_in_background(done.append, 1).join(2)
+        self.assertEqual(done, [1])
+        conns.close_all.assert_called_once()
+
+
+class MasterUsersListTests(TestCase):
+    """The Users page sorts and filters on the stored last_seen, and only looks
+    up visit details for the people on the page (the old query timed out)."""
+
+    def test_sorted_by_last_seen_with_details(self):
+        from django.core.cache import cache
+        cache.clear()
+        U = get_user_model()
+        admin = U.objects.create_user(email='ad@x.com', username='boss', password='x', role='admin')
+        now = timezone.now()
+        old = U.objects.create_user(email='o@x.com', username='olu', password='x')
+        new = U.objects.create_user(email='n@x.com', username='nkem', password='x')
+        U.objects.filter(pk=old.pk).update(last_seen=now - timedelta(days=40))
+        U.objects.filter(pk=new.pk).update(last_seen=now - timedelta(minutes=1))
+        PageVisit.objects.create(user=new, path='/api/stories/moonbound/', ip_address='1.1.1.1',
+                                 country='Ghana', country_code='GH', city='Accra', os='Android', device_type='mobile')
+        c = APIClient()
+        c.force_authenticate(admin)
+        d = c.get('/api/master/users/').data
+        names = [r['username'] for r in d['results']]
+        self.assertLess(names.index('nkem'), names.index('olu'))
+        top = d['results'][names.index('nkem')]
+        self.assertTrue(top['online'])
+        self.assertEqual((top['country'], top['city']), ('Ghana', 'Accra'))
+        self.assertIn('moonbound', top['doing'])
+        self.assertEqual([r['username'] for r in c.get('/api/master/users/?status=online').data['results']], ['nkem'])
+        self.assertIn('olu', [r['username'] for r in c.get('/api/master/users/?status=dormant').data['results']])
+
+    def test_visit_worker_updates_last_seen(self):
+        from apps.analytics import middleware as mw
+        u = get_user_model().objects.create_user(email='z@x.com', username='zee', password='x')
+        mw._save_batch([dict(ip_address='2.2.2.2', path='/explore/', referrer='', device_type='mobile', browser='',
+                             os='', country='', country_code='', city='', user_id=u.pk)], close=False)
+        u.refresh_from_db()
+        self.assertIsNotNone(u.last_seen)

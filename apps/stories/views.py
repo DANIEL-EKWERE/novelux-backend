@@ -762,56 +762,66 @@ class TrendingStoriesView(generics.ListAPIView):
     serializer_class = StoryListSerializer
 
     def get_queryset(self):
-        qs = published_stories(self.request.user).order_by('-total_views')
-        return with_shelf('trending', qs[:20], self.request.user)
+        from .ranking import rotate
+        # Trending = what's being read this week (momentum), lightly rotated
+        qs = published_stories(self.request.user)
+        return with_shelf('trending', rotate(qs, self.request, 'trending', 20, momentum=True, tail=0)[:20],
+                          self.request.user)
 
 
 class FeaturedStoriesView(generics.ListAPIView):
     serializer_class = StoryListSerializer
 
     def get_queryset(self):
+        from .ranking import rotate
         qs = published_stories(self.request.user).filter(is_featured=True)
-        return with_shelf('featured', qs, self.request.user)
+        return with_shelf('featured', rotate(qs, self.request, 'featured'), self.request.user)
 
 
 class WorldFamousStoriesView(generics.ListAPIView):
     serializer_class = StoryListSerializer
 
     def get_queryset(self):
+        from .ranking import rotate
         qs = published_stories(self.request.user).filter(is_world_famous=True)
-        return qs
+        return rotate(qs, self.request, 'world-famous')
 
 
 class CompletedStoriesView(generics.ListAPIView):
     serializer_class = StoryListSerializer
 
     def get_queryset(self):
-        qs = published_stories(self.request.user).filter(is_completed=True)
-        return qs
+        from .ranking import rotate
+        # Ticked "completed" or marked completed by status — both are finished books
+        qs = published_stories(self.request.user).filter(Q(is_completed=True) | Q(status='completed'))
+        return rotate(qs, self.request, 'completed')
 
 
 class AfricanFolktaleStoriesView(generics.ListAPIView):
     serializer_class = StoryListSerializer
 
     def get_queryset(self):
+        from .ranking import rotate
         qs = published_stories(self.request.user).filter(is_african_folktale=True)
-        return qs
+        return rotate(qs, self.request, 'african-folktale')
 
 
 class FreeDownloadStoriesView(generics.ListAPIView):
     serializer_class = StoryListSerializer
 
     def get_queryset(self):
+        from .ranking import rotate
         qs = published_stories(self.request.user).filter(is_free_download=True)
-        return qs
+        return rotate(qs, self.request, 'free-download')
 
 
 class EditorsPickView(generics.ListAPIView):
     serializer_class = StoryListSerializer
 
     def get_queryset(self):
+        from .ranking import rotate
         qs = published_stories(self.request.user).filter(is_editors_pick=True)
-        return with_shelf('editors-pick', qs, self.request.user)
+        return with_shelf('editors-pick', rotate(qs, self.request, 'editors-pick'), self.request.user)
     
     
 
@@ -1412,10 +1422,10 @@ class ShortStoriesView(generics.ListAPIView):
     serializer_class = StoryListSerializer
 
     def get_queryset(self):
+        from .ranking import rotate
         qs = published_stories(self.request.user)\
-            .filter(target_word_count='50,000 – 80,000')\
-            .order_by('-average_rating', '-total_views')
-        return with_shelf('short-stories', qs, self.request.user)
+            .filter(target_word_count='50,000 – 80,000')
+        return with_shelf('short-stories', rotate(qs, self.request, 'short-stories'), self.request.user)
 
 
 class NewArrivalsView(generics.ListAPIView):
@@ -1463,16 +1473,15 @@ class RecommendedForYouView(generics.ListAPIView):
             ).values_list('story_id', flat=True)
 
             if all_genre_ids:
-                qs = qs.filter(genre_id__in=all_genre_ids)\
-                       .exclude(id__in=read_story_ids)\
-                       .order_by('-total_views')
+                qs = qs.filter(genre_id__in=all_genre_ids).exclude(id__in=read_story_ids)
             else:
-                qs = qs.exclude(id__in=read_story_ids)\
-                       .order_by('-total_views')
+                qs = qs.exclude(id__in=read_story_ids)
 
-            return with_shelf('recommended', list(prefer_gender(qs, user)[:20]), user)
+            from .ranking import rotate
+            return with_shelf('recommended', rotate(qs, self.request, 'recommended', 20, tail=0)[:20], user)
 
-        return with_shelf('recommended', qs.order_by('-total_views')[:20], user)
+        from .ranking import rotate
+        return with_shelf('recommended', rotate(qs, self.request, 'recommended', 20, tail=0)[:20], user)
 
 
 class FreeDiscountView(generics.ListAPIView):
@@ -1650,6 +1659,7 @@ class ExploreTabView(APIView):
         sec_slug = slug or name.lower().replace(' ', '-')
 
         # Prepend CE/SE-pinned stories when a tab context is given
+        pinned_pks = []
         if tab:
             pinned_pks = self._pinned_ids(tab, sec_slug)
             if pinned_pks:
@@ -1659,19 +1669,17 @@ class ExploreTabView(APIView):
                 visible = set(published_stories(request.user).filter(pk__in=pinned_pks)
                               .values_list('pk', flat=True))
                 pinned_pks = [pk for pk in pinned_pks if pk in visible]
-            if pinned_pks:
-                from django.db.models import Case, When, IntegerField
-                # Merge: pinned first, then algorithmic (excluding already-pinned)
-                algo_pks = list(qs.exclude(pk__in=pinned_pks).values_list('pk', flat=True)[:limit])
-                merged_pks = pinned_pks + algo_pks
-                qs = Story.objects.filter(pk__in=merged_pks).select_related('genre').prefetch_related('tags').annotate(
-                    pin_order=Case(
-                        *[When(pk=pk, then=i) for i, pk in enumerate(merged_pks)],
-                        default=999, output_field=IntegerField()
-                    )
-                ).order_by('pin_order')
 
-        items = list(qs[:limit])
+        # The rest: ranked and rotated for this reader (apps/stories/ranking.py)
+        from .ranking import rotate
+        algo = [s for s in rotate(qs.exclude(pk__in=pinned_pks), request, f'{tab or "home"}:{sec_slug}',
+                                  limit=limit, tail=0)][:limit]
+        if pinned_pks:
+            by_id = {s.pk: s for s in Story.objects.filter(pk__in=pinned_pks)
+                     .select_related('genre').prefetch_related('tags')}
+            items = ([by_id[pk] for pk in pinned_pks if pk in by_id] + algo)[:limit]
+        else:
+            items = algo
         if not items:
             return None
         # Serialized later, together with the tab's other sections, by
@@ -1729,10 +1737,11 @@ class ExploreTabView(APIView):
             if not stories.exists():
                 continue
 
+            from .ranking import rotate
             sections.append({
                 'name':   display_name,
                 'emoji':  emoji,
-                '_items': list(stories[:9]),
+                '_items': rotate(stories, request, f'short-fics:{slug}', limit=9, tail=0)[:9],
                 '_hero':  True,
             })
 
@@ -1955,30 +1964,30 @@ class GenreTabSectionView(APIView):
 
         # ── scope by section ─────────────────────────────────────────────────
         if section in ('picks-for-you', 'just-your-style'):
-            base = qs.filter(Q(is_featured=True) | Q(is_editors_pick=True)).order_by('-total_views')
-            qs   = base if base.exists() else qs.order_by('-total_views')
+            base = qs.filter(Q(is_featured=True) | Q(is_editors_pick=True)).order_by('-rank_score', '-total_views')
+            qs   = base if base.exists() else qs.order_by('-rank_score', '-total_views')
         elif section in ('fresh-releases', 'fresh-reads', 'fresh-drops'):
             base = qs.filter(published_at__gte=cutoff).order_by('-published_at')
             qs   = base if base.exists() else qs.order_by('-published_at')
         elif section == 'still-rolling-out':
-            base = qs.filter(status='ongoing').order_by('-total_views')
-            qs   = base if base.exists() else qs.order_by('-total_views')
+            base = qs.filter(status='ongoing').order_by('-rank_score', '-total_views')
+            qs   = base if base.exists() else qs.order_by('-rank_score', '-total_views')
         elif section == 'trending-up':
-            qs = qs.order_by('-total_views')
+            qs = qs.order_by('-rank_score', '-total_views')
         elif section in ('completed-classics', 'the-ends'):
-            qs = qs.filter(Q(is_completed=True) | Q(status='completed')).order_by('-total_views')
+            qs = qs.filter(Q(is_completed=True) | Q(status='completed')).order_by('-rank_score', '-total_views')
         elif section == 'editors-picks':
-            base = qs.filter(is_editors_pick=True).order_by('-total_views')
-            qs   = base if base.exists() else qs.filter(is_featured=True).order_by('-total_views')
+            base = qs.filter(is_editors_pick=True).order_by('-rank_score', '-total_views')
+            qs   = base if base.exists() else qs.filter(is_featured=True).order_by('-rank_score', '-total_views')
             if not qs.exists():
-                qs = published_stories(self.request.user).filter(tags__slug__in=self._TAG_MAP.get(tab, [])).distinct().order_by('-total_views')
+                qs = published_stories(self.request.user).filter(tags__slug__in=self._TAG_MAP.get(tab, [])).distinct().order_by('-rank_score', '-total_views')
         elif section == 'stars-of-tomorrow':
             base = qs.filter(is_featured=False, is_editors_pick=False).order_by('-published_at', '-total_views')
             qs   = base if base.exists() else qs.order_by('-published_at')
         elif section == 'short-fics':
-            qs = qs.filter(target_word_count='50,000 – 80,000').order_by('-total_views')
+            qs = qs.filter(target_word_count='50,000 – 80,000').order_by('-rank_score', '-total_views')
         else:
-            qs = qs.order_by('-total_views')
+            qs = qs.order_by('-rank_score', '-total_views')
 
         total = qs.count()
         start = (page - 1) * self._PAGE_SIZE

@@ -143,3 +143,88 @@ class HiddenBooksInTheAppTests(TestCase):
             on_book_signed_live(self.hidden)
         self.assertFalse(push.called)
         self.assertFalse(Notification.objects.filter(recipient=self.reader).exists())
+
+
+class RankingTests(TestCase):
+    """apps/stories/ranking.py — scores and the per-reader rotation."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        from .models import Genre
+        cache.clear()
+        wolf = Genre.objects.create(name='Werewolf', slug='werewolf')
+        self.authors = [User.objects.create_user(email=f'a{i}@x.com', username=f'author{i}', password='x',
+                                                 role='author') for i in range(6)]
+        self.books = []
+        for i in range(30):
+            st = Story.objects.create(author=self.authors[i % 6], title=f'Book {i}', slug=f'book-{i}',
+                                      status='completed' if i % 5 == 0 else 'ongoing', genre=wolf,
+                                      total_chapters=40, word_count=90000, total_views=1000 + i * 10,
+                                      published_at=timezone.now())
+            self.books.append(st)
+        from .ranking import update_scores
+        update_scores()
+        self.reader = User.objects.create_user(email='r@x.com', username='ada', password='x')
+
+    def req(self, user=None, ip='1.1.1.1'):
+        from types import SimpleNamespace
+        from django.contrib.auth.models import AnonymousUser
+        return SimpleNamespace(user=user or AnonymousUser(), META={'REMOTE_ADDR': ip})
+
+    def order(self, request, key='werewolf:fresh-reads', limit=8):
+        from .ranking import rotate
+        return [s.slug for s in rotate(Story.objects.all(), request, key, limit=limit, tail=0)[:limit]]
+
+    def test_completed_long_books_beat_tiny_new_ones(self):
+        from .ranking import score_book
+        tiny = Story(author=self.authors[0], title='t', total_chapters=2, word_count=4000, total_views=1000)
+        done = Story(author=self.authors[0], title='d', status='completed', total_chapters=60, word_count=120000,
+                     total_views=1000)
+        self.assertGreater(score_book(done)[0], score_book(tiny)[0])
+
+    def test_stable_within_the_window_and_changes_after(self):
+        from unittest import mock
+        with mock.patch('apps.stories.ranking.time.time', return_value=1_000_000):
+            a, b = self.order(self.req()), self.order(self.req())
+        self.assertEqual(a, b)                                 # same reader, same 4 hours: same list
+        orders = set()
+        for k in range(6):
+            with mock.patch('apps.stories.ranking.time.time', return_value=1_000_000 + k * 4 * 3600):
+                orders.add(tuple(self.order(self.req(ip='2.2.2.2'), key=f'k{k}')))
+        self.assertGreater(len(orders), 1)                     # later windows: different mixes
+
+    def test_different_readers_see_different_mixes(self):
+        orders = {tuple(self.order(self.req(ip=f'9.9.9.{i}'))) for i in range(6)}
+        self.assertGreater(len(orders), 1)
+
+    def test_read_books_step_aside_and_rules_hold(self):
+        from apps.coins.models import ReadingHistory
+        first = self.order(self.req(self.reader), key='x')
+        read = Story.objects.get(slug=first[0])
+        ReadingHistory.objects.create(user=self.reader, story=read, chapter_number=1)
+        from django.core.cache import cache
+        cache.clear()
+        after = self.order(self.req(self.reader), key='x')
+        self.assertNotIn(read.slug, after)
+        books = {s.slug: s for s in Story.objects.all()}
+        authors = [books[s].author_id for s in after]
+        self.assertTrue(all(a != b for a, b in zip(authors, authors[1:])))      # no author twice in a row
+        self.assertTrue(any(books[s].status == 'completed' for s in after[:4]))  # a completed book early
+
+    def test_pins_still_first_in_genre_tabs(self):
+        from apps.editorial.models import ExploreTabPin
+        ce = User.objects.create_user(email='ce@x.com', username='chief', password='x', role='ce')
+        ExploreTabPin.objects.create(tab='werewolf', section='fresh-reads', story=self.books[7], pinned_by=ce)
+        data = self.client.get('/api/stories/explore-tab/werewolf/').json()
+        fresh = next(s for s in data['sections'] if s['slug'] == 'fresh-reads')
+        first = fresh['featured'] if isinstance(fresh.get('featured'), dict) else (fresh.get('hero') or fresh['stories'][0])
+        self.assertEqual(first['slug'], 'book-7')
+
+    def test_home_lists_load(self):
+        for url in ('/api/stories/trending/', '/api/stories/completed-stories/', '/api/stories/recommended/',
+                    '/api/stories/short-stories/', '/api/stories/featured/', '/api/stories/editors-pick/',
+                    '/api/stories/genre-section/?tab=werewolf&section=fresh-reads'):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        done = self.client.get('/api/stories/completed-stories/').json()
+        done = done.get('results', done) if isinstance(done, dict) else done
+        self.assertEqual({b['slug'] for b in done}, {f'book-{i}' for i in range(0, 30, 5)})

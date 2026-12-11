@@ -39,6 +39,7 @@ JOBS = [
     ('promo_pushes',             'apps.promos.pushes.send_due',                 60),
     ('indexnow',                 'novelux_web.indexnow.submit_changed',         3600),
     ('outreach_emails',          'apps.notifications.outreach.send_pending',    300),
+    ('story_rank_scores',        'apps.stories.ranking.update_scores',          3600),
 ]
 
 GRACE = timedelta(minutes=5)  # an hourly call that's a little early still counts

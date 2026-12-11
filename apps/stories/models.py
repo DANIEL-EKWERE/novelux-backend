@@ -352,6 +352,10 @@ class Story(models.Model):
     total_comments  = models.PositiveIntegerField(default=0)
     total_tips      = models.PositiveIntegerField(default=0)
     total_likes     = models.PositiveIntegerField(default=0)
+    # Set hourly by apps/stories/ranking.py: how strongly the app should show
+    # this book (quality, recent momentum, completeness, freshness)
+    rank_score      = models.FloatField(default=0, db_index=True)
+    rank_momentum   = models.FloatField(default=0, help_text='Recent (7-day) reads and unlocks — drives Trending.')
     word_count      = models.PositiveIntegerField(default=0)
 
     # Editorial override — CE can set a custom threshold for this story.

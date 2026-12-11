@@ -48,7 +48,9 @@ class PromotionTeamTests(TestCase):
         self.assertEqual(r.status_code, 201, r.data)
         self.c.post('/api/promotion/schedule/', {'shelf_id': self.trending.pk, 'books': [b[3].pk],
                     'starts_at': (now + timedelta(days=1)).isoformat(), 'days': 1, 'label': 'Tue'}, format='json')
-        self.assertEqual(self.trending_slugs()[:3], ['book-5', 'book-4', 'book-0'])   # then the usual order
+        slugs = self.trending_slugs()
+        self.assertEqual(slugs[:2], ['book-5', 'book-4'])                 # the placements first…
+        self.assertNotIn(slugs[2], ('book-5', 'book-4'))                  # …then the (rotated) usual books
         with mock.patch('django.utils.timezone.now', return_value=now + timedelta(days=1, minutes=1)):
             self.assertEqual(self.trending_slugs()[0], 'book-3')
         cal = self.c.get(f'/api/promotion/calendar/?start={timezone.localdate()}&days=3').data

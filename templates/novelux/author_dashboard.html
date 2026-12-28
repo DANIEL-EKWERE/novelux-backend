@@ -3727,6 +3727,20 @@ function removeTag(i){
 }
 
 // Step flow
+// After a timeout the story may have been saved anyway: find it in My Books
+// (same title, created in the last 10 minutes) instead of making a duplicate
+async function _findJustCreatedStory(title) {
+  try {
+    const r = await fetch('/api/stories/mine/', { headers: { Authorization: `Bearer ${ACCESS}` } });
+    if (!r.ok) return null;
+    const d = await r.json();
+    const list = d.results || d || [];
+    const want = String(title || '').trim().toLowerCase();
+    return list.find(s => String(s.title || '').trim().toLowerCase() === want
+                       && (!s.created_at || Date.now() - new Date(s.created_at).getTime() < 10 * 60 * 1000)) || null;
+  } catch (e) { return null; }
+}
+
 function goToStep2(){
   const title        = document.getElementById('storyTitle').value.trim();
   const synopsis     = (document.getElementById('storyDesc')?.value || '').trim();
@@ -3817,7 +3831,24 @@ fetch('/api/stories/', {
   },
   body: fd,
 })
-.then(r => r.ok ? r.json() : r.json().then(e => Promise.reject(e)))
+.then(async r => {
+  const text = await r.text();
+  let body = null;
+  try { body = text ? JSON.parse(text) : {}; } catch (e) { body = null; }
+  if (r.ok && body) return body;
+  if (body) return Promise.reject(body);              // the server's own error message
+  // Not JSON: the server timed out or crashed (e.g. Render's 502 page) — the
+  // story may still have been saved, so look before saying it failed
+  const saved = await _findJustCreatedStory(title);
+  if (saved) return saved;
+  return Promise.reject({ detail: r.status >= 500
+    ? `The server took too long to answer (error ${r.status}) and your story wasn't saved. Please try again in a minute.`
+    : `Unexpected answer from the server (error ${r.status}). Please try again.` });
+}, async () => {
+  const saved = await _findJustCreatedStory(title);
+  if (saved) return saved;
+  return Promise.reject({ detail: "Couldn't reach the server — check your internet connection and try again." });
+})
 .then(data => {
   // No separate cover PATCH needed — image was sent with creation
 console.log('Created story:', data);
@@ -3905,7 +3936,7 @@ console.log('Created story:', data);
   showToast(`Story "${title}" created!`);
 })
 .catch(err => {
-  const msg = err?.detail || err?.title?.[0] || err?.description?.[0] || err?.synopsis?.[0] || err?.gender?.[0] || err?.genre_id?.[0] || err?.tag_ids?.[0] || err?.characters?.[0] || (err instanceof Error ? 'Server error — please try again' : (typeof err === 'object' && Object.keys(err).length ? JSON.stringify(err) : null)) || 'Failed to create story';
+  const msg = err?.detail || err?.title?.[0] || err?.description?.[0] || err?.synopsis?.[0] || err?.gender?.[0] || err?.genre_id?.[0] || err?.tag_ids?.[0] || err?.characters?.[0] || (err instanceof Error ? 'Your story may have been created — check My Books before trying again.' : (typeof err === 'object' && Object.keys(err).length ? JSON.stringify(err) : null)) || 'Failed to create story';
   showToast(msg);
   if (btn) { btn.disabled = false; btn.textContent = 'Next: Add Chapters →'; }
 });

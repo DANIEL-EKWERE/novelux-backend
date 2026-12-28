@@ -85,7 +85,11 @@ def update_scores():
             .annotate(v=Sum('views'), u=Sum('unlocks'))}
     last_ch = dict(Chapter.objects.filter(is_published=True).values('story_id')
                    .annotate(m=Max('created_at')).values_list('story_id', 'm'))
-    books = Story.objects.exclude(status__in=['draft', 'rejected']).annotate(bm=Count('bookmarked_by'))
+    # Only the fields the score needs — keeps the hourly job light on memory and time
+    books = (Story.objects.exclude(status__in=['draft', 'rejected'])
+             .only('id', 'status', 'is_completed', 'word_count', 'total_chapters', 'total_views', 'average_rating',
+                   'total_ratings', 'total_likes', 'total_tips', 'rank_score', 'rank_momentum')
+             .annotate(bm=Count('bookmarked_by')))
     changed = []
     for s in books.iterator(chunk_size=500):
         w = week.get(s.pk, {})

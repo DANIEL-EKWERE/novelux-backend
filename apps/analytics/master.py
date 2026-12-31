@@ -1202,6 +1202,10 @@ def catalog(request):
         'views':    F('total_views').desc(),
         'title':    F('title').asc(),
     }.get(sort, F('last_chapter').asc(nulls_first=True)), '-created_at')
+    if p.get('ids_only'):
+        # "Select all matching" — every book these filters match (up to 500, the send limit)
+        pairs = list(qs.values_list('id', 'author_id')[:500])
+        return Response({'total': qs.count(), 'books': [{'id': i, 'author_id': a} for i, a in pairs]})
     try:
         page = max(1, int(p.get('page', 1)))
     except ValueError:

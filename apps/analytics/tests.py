@@ -543,6 +543,12 @@ class MasterBooksCatalogTests(TestCase):
         self.assertEqual(slugs('activity=stale30&contract=signed'), ['old'])
         self.assertEqual(slugs('contract=none&activity=stale14'), ['second'])
 
+    def test_select_all_matching(self):
+        d = self.c.get('/api/master/catalog/?activity=stale14&ids_only=1').data
+        self.assertEqual(d['total'], 2)
+        self.assertEqual({b['id'] for b in d['books']}, {self.stale.pk, self.stale2.pk})
+        self.assertEqual({b['author_id'] for b in d['books']}, {self.quiet.pk})
+
 
 class MasterBookActionsTests(TestCase):
     """Master → Books: suspend a book / its author, terminate the contract."""

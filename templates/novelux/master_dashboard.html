@@ -919,14 +919,16 @@ loaders.books = async () => {
         <select id="catSusp"><option value="">Suspended or not</option><option value="book">Suspended books</option><option value="author">Suspended authors</option></select>
         <select id="catSort"><option value="stale">Longest without update</option><option value="updated">Recently updated</option><option value="created">Newest</option><option value="chapters">Most chapters</option><option value="views">Most read</option><option value="title">Title A–Z</option></select>
       </div>
-      <div class="row" id="catBulk" style="display:none;gap:8px;align-items:center;margin-bottom:10px;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--role) 9%,transparent);">
-        <b id="catSel"></b><button class="btn" onclick="catEmailSelected()">Send message to their authors</button><button class="btn" onclick="catClear()">Clear</button>
-      </div>
+      <div class="muted sm" style="margin-bottom:8px;">Tick books, then send your message to all their authors at once.</div>
       <div id="catTable"><div class="loading">Loading…</div></div>
       <div class="row" id="catPager" style="justify-content:center;gap:8px;margin-top:10px;"></div>
+      <div class="row" id="catBulk" style="display:none;position:sticky;bottom:12px;z-index:20;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--role);background:var(--bg);box-shadow:0 6px 24px rgba(0,0,0,.18);">
+        <b id="catSel"></b><a href="#" id="catAllMatch" class="sm" style="color:var(--role);display:none;" onclick="event.preventDefault();catSelectAllMatching()"></a>
+        <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn" style="background:var(--role);color:#fff;border-color:var(--role);" onclick="catEmailSelected()">Send message</button><button class="btn" onclick="catClear()">Clear</button></span>
+      </div>
     </div>
     <div id="booksExtra" style="margin-top:12px;"></div>`;
-  ['#catStatus', '#catAct', '#catContract', '#catSusp', '#catSort'].forEach(sel => $(sel).onchange = () => { catPage = 1; loadCatalog(); });
+  ['#catStatus', '#catAct', '#catContract', '#catSusp', '#catSort'].forEach(sel => $(sel).onchange = () => { catPage = 1; catSelected.clear(); loadCatalog(); });
   let t; $('#catQ').oninput = () => { clearTimeout(t); t = setTimeout(() => { catPage = 1; loadCatalog(); }, 350); };
   API.get('/master/message-template/').then(d => { $('#tplSub').value = d.subject; $('#tplBody').value = d.body; }).catch(() => {});
   catSelected = new Map();
@@ -950,7 +952,7 @@ loaders.books = async () => {
 };
 
 // ── Books catalogue ──
-let catPage = 1, catRows = [], catSelected = new Map();
+let catPage = 1, catRows = [], catSelected = new Map(), catTotal = 0, catQuery = null;
 const fillTpl = (text, ph) => String(text || '').replace(/\{(name|book|chapters|days|last_update)\}/g, (m, k) => ph[k] ?? m);
 async function loadCatalog() {
   const q = new URLSearchParams({ q: $('#catQ').value, status: $('#catStatus').value, activity: $('#catAct').value,
@@ -964,7 +966,7 @@ async function loadCatalog() {
       + kpi('No update 30+ days', _n(s.stale_30), 'Unfinished books gone quiet', true)
       + kpi('No chapters yet', _n(s.no_chapters))
       + kpi('Active authors', `${_n(s.authors_active_30)} / ${_n(s.authors_total)}`, 'Published a chapter in 30 days');
-    catRows = d.results;
+    catRows = d.results; catTotal = d.total; catQuery = q;
     $('#catCount').textContent = `${_n(d.total)} book${d.total === 1 ? '' : 's'}`;
     const ago = days => days === 0 ? 'today' : days === 1 ? '1 day ago' : `${_n(days)} days ago`;
     const tone = r => r.status === 'completed' ? '' : r.days_since_update >= 30 ? 'color:hsl(0 65% 50%);font-weight:600;' : r.days_since_update >= 14 ? 'color:hsl(38 85% 42%);font-weight:600;' : '';
@@ -999,7 +1001,20 @@ async function loadCatalog() {
 }
 function catBulk() {
   $('#catBulk').style.display = catSelected.size ? 'flex' : 'none';
-  $('#catSel').textContent = `${catSelected.size} book${catSelected.size === 1 ? '' : 's'} selected`;
+  const authors = new Set([...catSelected.values()].map(r => r.author.id)).size;
+  $('#catSel').textContent = `${_n(catSelected.size)} book${catSelected.size === 1 ? '' : 's'} · ${_n(authors)} author${authors === 1 ? '' : 's'}`;
+  const more = Math.min(catTotal, 500) > catSelected.size;
+  $('#catAllMatch').style.display = more ? '' : 'none';
+  $('#catAllMatch').textContent = `Select all ${_n(Math.min(catTotal, 500))} matching${catTotal > 500 ? ' (max 500)' : ''}`;
+}
+async function catSelectAllMatching() {
+  try {
+    const q = new URLSearchParams(catQuery); q.set('ids_only', '1'); q.delete('page');
+    const d = await API.get('/master/catalog/?' + q);
+    d.books.forEach(b => { if (!catSelected.has(b.id)) catSelected.set(b.id, { id: b.id, author: { id: b.author_id } }); });
+    $('#catTable').querySelectorAll('input[data-i]').forEach(cb => { cb.checked = true; });
+    catBulk();
+  } catch (e) { note(e.detail || 'Could not select'); }
 }
 function catClear() { catSelected.clear(); loadCatalog(); }
 async function saveTpl() {
@@ -1011,9 +1026,9 @@ async function catSend(ids, who) {
   if (!subject || !body) return note('Write the message first (subject and text).');
   if (!confirm(`Send your message to ${who}?`)) return;
   try {
-    await API.send('/master/message-template/', 'PUT', { subject, body });          // keep the saved copy current
+    API.send('/master/message-template/', 'PUT', { subject, body }).catch(() => {});   // keep the saved copy current
     const d = await API.send('/master/catalog/email/', 'POST', { story_ids: ids, subject, body });
-    note(d.detail); setTimeout(loadCatalog, 4000);
+    note(d.detail); catSelected.clear(); setTimeout(loadCatalog, 4000);
   } catch (e) { note(e.detail || 'Could not send'); }
 }
 function catSendTemplate(i) { const r = catRows[i]; catSend([r.id], `${r.author.name} (${r.author.email}) about "${r.title}"`); }

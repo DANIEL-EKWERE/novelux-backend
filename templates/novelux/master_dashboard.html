@@ -241,7 +241,25 @@ const API = {
     if (!r.ok) throw (await r.json().catch(() => ({ detail: 'Request failed (' + r.status + ')' })));
     return r.json();
   },
+  async send(path, method, body, retry = true) {
+    const r = await fetch(this.base + path, { method, headers: { 'Authorization': 'Bearer ' + this.token, 'Content-Type': 'application/json' },
+                                              body: JSON.stringify(body || {}) });
+    if (r.status === 401 && retry) {
+      const t = await fetch('/master/token/', { credentials: 'same-origin' });
+      if (t.ok) { this.token = (await t.json()).access; return this.send(path, method, body, false); }
+    }
+    const d = await r.json().catch(() => ({ detail: 'Request failed (' + r.status + ')' }));
+    if (!r.ok) throw d;
+    return d;
+  },
 };
+function note(msg) {
+  let t = document.getElementById('mNote');
+  if (!t) { t = document.createElement('div'); t.id = 'mNote';
+    t.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:300;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.25);';
+    document.body.appendChild(t); }
+  t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 3500);
+}
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const $ = s => document.querySelector(s);
@@ -877,23 +895,131 @@ async function openEditor(id) {
 // ── Books ────────────────────────────────────────────────────────────────────
 loaders.books = async () => {
   const el = $('#page-books');
+  el.innerHTML = `
+    <div class="grid kpis" id="catSum"><div class="loading">Loading…</div></div>
+    <div class="card" style="margin-top:12px;">
+      <h3>Message for authors <span class="sub">your saved email — filled in for each author</span></h3>
+      <input id="tplSub" placeholder="Subject" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;margin-bottom:8px;">
+      <textarea id="tplBody" rows="6" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;line-height:1.5;resize:vertical;"></textarea>
+      <div class="row" style="gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap;">
+        <span class="muted sm">Placeholders: <b>{name}</b> author · <b>{book}</b> title · <b>{chapters}</b> chapters · <b>{days}</b> days since last chapter · <b>{last_update}</b> date</span>
+        <button class="btn" style="margin-left:auto;" onclick="saveTpl()">Save message</button>
+      </div>
+    </div>
+    <div class="card" style="margin-top:12px;">
+      <h3>All books <span class="sub" id="catCount"></span></h3>
+      <div class="filters">
+        <input id="catQ" placeholder="Search title, author, email or book code…">
+        <select id="catStatus"><option value="">Any status</option><option value="ongoing">Ongoing</option><option value="published">Published</option><option value="completed">Completed</option><option value="draft">Draft</option><option value="rejected">Taken down</option></select>
+        <select id="catAct"><option value="">Any activity</option><option value="active7">Updated this week</option><option value="stale14">No update 14+ days</option><option value="stale30">No update 30+ days</option><option value="stale60">No update 60+ days</option><option value="never">No chapters yet</option></select>
+        <select id="catSort"><option value="stale">Longest without update</option><option value="updated">Recently updated</option><option value="created">Newest</option><option value="chapters">Most chapters</option><option value="views">Most read</option><option value="title">Title A–Z</option></select>
+      </div>
+      <div class="row" id="catBulk" style="display:none;gap:8px;align-items:center;margin-bottom:10px;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--role) 9%,transparent);">
+        <b id="catSel"></b><button class="btn" onclick="catEmailSelected()">Send message to their authors</button><button class="btn" onclick="catClear()">Clear</button>
+      </div>
+      <div id="catTable"><div class="loading">Loading…</div></div>
+      <div class="row" id="catPager" style="justify-content:center;gap:8px;margin-top:10px;"></div>
+    </div>
+    <div id="booksExtra" style="margin-top:12px;"></div>`;
+  ['#catStatus', '#catAct', '#catSort'].forEach(sel => $(sel).onchange = () => { catPage = 1; loadCatalog(); });
+  let t; $('#catQ').oninput = () => { clearTimeout(t); t = setTimeout(() => { catPage = 1; loadCatalog(); }, 350); };
+  API.get('/master/message-template/').then(d => { $('#tplSub').value = d.subject; $('#tplBody').value = d.body; }).catch(() => {});
+  catSelected = new Map();
+  loadCatalog();
+  // The existing pipeline / most-read sections, below
   try {
     const d = await API.get('/master/books/?days=' + days);
     const p = d.pipeline;
     const stages = [['Eligible, not applied', p.eligible_not_applied], ['Under review', p.under_review], ['SE approved', p.se_approved], ['Contract sent', p.contract_sent], ['Awaiting signature', p.awaiting_signature], ['Signed', p.signed], ['Rejected', p.rejected]];
     const book = b => [`<a href="/explore/${_e(b.slug)}/" target="_blank" style="font-weight:600;">${_e(b.title)}</a>`, `<a href="#" style="color:var(--role)" onclick="event.preventDefault();openUser(${b.author_id})">${_e(b.author)}</a>`];
-    el.innerHTML = `
+    $('#booksExtra').innerHTML = `
+      <h3 style="margin:8px 0;">Contract pipeline</h3>
       <div class="grid kpis">${stages.map(([l, v]) => kpi(l, _n(v || 0))).join('')}${kpi('No contract', _n(p.none || 0))}</div>
       <div class="card" style="margin-top:12px;"><h3>Most read <span class="sub">${periodLabel()}</span></h3>${table(['Book', 'Author', 'Chapters opened', 'Readers', 'Views', 'Unlocks', 'Chapters', 'Contract', 'Rating'],
         d.top_books.map(b => [...book(b), _n(b.period_reads), _n(b.period_readers), _n(b.views), _n(b.unlocks), _n(b.chapters), _e(b.contract_status), b.rating.toFixed(1)]))}</div>
       <div class="grid two" style="margin-top:12px;">
         <div class="card"><h3>All-time most viewed</h3>${table(['Book', 'Author', 'Views', 'Likes'], d.all_time_top.map(b => [...book(b), _n(b.views), _n(b.likes)]))}</div>
         <div class="card"><h3>Recently signed</h3>${table(['Book', 'Author', 'Editor', 'Signed'], d.recent_signed.map(x => [_e(x.story), _e(x.author), _e(x.se), _dd(x.signed_at)]))}</div>
-      </div>
-      <div class="card" style="margin-top:12px;"><h3>New books <span class="sub">${periodLabel()}</span></h3>${table(['Book', 'Author', 'Status', 'Chapters', 'Created'],
-        d.new_books.map(b => [...book(b), _e(b.status), _n(b.chapters), _dd(b.created_at)]))}</div>`;
-  } catch (e) { el.innerHTML = err(e); }
+      </div>`;
+  } catch (e) { $('#booksExtra').innerHTML = err(e); }
 };
+
+// ── Books catalogue ──
+let catPage = 1, catRows = [], catSelected = new Map();
+const fillTpl = (text, ph) => String(text || '').replace(/\{(name|book|chapters|days|last_update)\}/g, (m, k) => ph[k] ?? m);
+async function loadCatalog() {
+  const q = new URLSearchParams({ q: $('#catQ').value, status: $('#catStatus').value, activity: $('#catAct').value,
+                                  sort: $('#catSort').value, page: catPage });
+  try {
+    const d = await API.get('/master/catalog/?' + q);
+    const s = d.summary;
+    $('#catSum').innerHTML = kpi('Books', _n(s.books), `${_n(s.live)} live · ${_n(s.completed)} completed`, true)
+      + kpi('Updated this week', _n(s.updated_7), 'Got a new chapter in 7 days')
+      + kpi('No update 30+ days', _n(s.stale_30), 'Unfinished books gone quiet', true)
+      + kpi('No chapters yet', _n(s.no_chapters))
+      + kpi('Active authors', `${_n(s.authors_active_30)} / ${_n(s.authors_total)}`, 'Published a chapter in 30 days');
+    catRows = d.results;
+    $('#catCount').textContent = `${_n(d.total)} book${d.total === 1 ? '' : 's'}`;
+    const ago = days => days === 0 ? 'today' : days === 1 ? '1 day ago' : `${_n(days)} days ago`;
+    const tone = r => r.status === 'completed' ? '' : r.days_since_update >= 30 ? 'color:hsl(0 65% 50%);font-weight:600;' : r.days_since_update >= 14 ? 'color:hsl(38 85% 42%);font-weight:600;' : '';
+    $('#catTable').innerHTML = catRows.length ? `<div class="scroll"><table class="tbl"><thead><tr>
+        <th><input type="checkbox" id="catAll" title="Select all on this page"></th><th>Book</th><th>Author</th><th>Status</th><th>Chapters</th><th>Words</th>
+        <th>Created</th><th>Last update</th><th>Views</th><th>Last emailed</th><th></th></tr></thead><tbody>
+      ${catRows.map((r, i) => `<tr>
+        <td><input type="checkbox" data-i="${i}" ${catSelected.has(r.id) ? 'checked' : ''}></td>
+        <td><a href="/explore/${_e(r.slug)}/" target="_blank" style="font-weight:600;">${_e(r.title)}</a><div class="muted sm">${_e(r.genre)}${r.contract_status !== 'none' ? ' · ' + _e(r.contract_status.replace(/_/g, ' ')) : ''}</div></td>
+        <td><a href="#" style="color:var(--role)" onclick="event.preventDefault();openUser(${r.author.id})">${_e(r.author.name)}</a><div class="muted sm">${_e(r.author.email)}</div></td>
+        <td>${_e(r.status)}</td>
+        <td>${_n(r.chapters)}${r.chapters_all > r.chapters ? `<div class="muted sm">+${_n(r.chapters_all - r.chapters)} unpublished</div>` : ''}</td>
+        <td>${_n(r.words)}</td><td>${_dd(r.created_at)}</td>
+        <td style="${tone(r)}">${r.last_update ? _dd(r.last_update) : 'No chapters'}<div class="muted sm" style="font-weight:400;">${r.last_update ? ago(r.days_since_update) : 'created ' + ago(r.days_since_update)}</div></td>
+        <td>${_n(r.views)}</td>
+        <td class="sm">${r.last_contacted ? _dd(r.last_contacted) : '<span class="muted">Never</span>'}</td>
+        <td style="white-space:nowrap;"><button class="btn" style="padding:5px 9px;font-size:12px;" onclick="catSendTemplate(${i})">Send message</button>
+          <button class="btn" style="padding:5px 9px;font-size:12px;" onclick="catWrite(${i})">Write…</button></td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="empty">No books match.</div>';
+    $('#catTable').querySelectorAll('input[data-i]').forEach(cb => cb.onchange = () => {
+      const r = catRows[+cb.dataset.i];
+      cb.checked ? catSelected.set(r.id, r) : catSelected.delete(r.id); catBulk();
+    });
+    const all = $('#catAll');
+    if (all) all.onchange = () => { $('#catTable').querySelectorAll('input[data-i]').forEach(cb => { cb.checked = all.checked; cb.onchange(); }); };
+    $('#catPager').innerHTML = d.pages > 1 ? `<button class="btn" ${d.page <= 1 ? 'disabled' : ''} onclick="catPage--;loadCatalog()">← Previous</button>
+      <span class="muted sm" style="align-self:center;">Page ${d.page} of ${d.pages}</span>
+      <button class="btn" ${d.page >= d.pages ? 'disabled' : ''} onclick="catPage++;loadCatalog()">Next →</button>` : '';
+    catBulk();
+  } catch (e) { $('#catTable').innerHTML = err(e); }
+}
+function catBulk() {
+  $('#catBulk').style.display = catSelected.size ? 'flex' : 'none';
+  $('#catSel').textContent = `${catSelected.size} book${catSelected.size === 1 ? '' : 's'} selected`;
+}
+function catClear() { catSelected.clear(); loadCatalog(); }
+async function saveTpl() {
+  try { await API.send('/master/message-template/', 'PUT', { subject: $('#tplSub').value, body: $('#tplBody').value }); note('Message saved'); }
+  catch (e) { note(e.detail || 'Could not save'); }
+}
+async function catSend(ids, who) {
+  const subject = $('#tplSub').value.trim(), body = $('#tplBody').value.trim();
+  if (!subject || !body) return note('Write the message first (subject and text).');
+  if (!confirm(`Send your message to ${who}?`)) return;
+  try {
+    await API.send('/master/message-template/', 'PUT', { subject, body });          // keep the saved copy current
+    const d = await API.send('/master/catalog/email/', 'POST', { story_ids: ids, subject, body });
+    note(d.detail); setTimeout(loadCatalog, 4000);
+  } catch (e) { note(e.detail || 'Could not send'); }
+}
+function catSendTemplate(i) { const r = catRows[i]; catSend([r.id], `${r.author.name} (${r.author.email}) about "${r.title}"`); }
+function catEmailSelected() {
+  const authors = new Set([...catSelected.values()].map(r => r.author.id));
+  catSend([...catSelected.keys()], `the ${authors.size} author${authors.size === 1 ? '' : 's'} of ${catSelected.size} book${catSelected.size === 1 ? '' : 's'}`);
+}
+function catWrite(i) {
+  const r = catRows[i];
+  if (typeof openOutreach !== 'function') return note('Email window not loaded — refresh the page.');
+  openOutreach({ emails: r.author.email, subject: fillTpl($('#tplSub').value, r.placeholders),
+                 body: fillTpl($('#tplBody').value, r.placeholders) });
+}
 
 // ── Revenue ──────────────────────────────────────────────────────────────────
 loaders.revenue = async () => {
@@ -927,5 +1053,6 @@ window.addEventListener('hashchange', () => {
 });
 </script>
 <script src="{% static 'novelux/js/share_benefits.js' %}"></script>
+<script src="{% static 'novelux/js/outreach.js' %}"></script>
 </body>
 </html>

@@ -12,5 +12,8 @@ urlpatterns = [
     path('team/',                   master.team),
     path('team/<int:editor_id>/',   master.team_member),
     path('books/',                  master.books),
+    path('catalog/',                master.catalog),
+    path('catalog/email/',          master.catalog_email),
+    path('message-template/',       master.message_template),
     path('revenue/',                master.revenue),
 ]

@@ -287,6 +287,22 @@ class OutreachRecipient(models.Model):
     status  = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
     error   = models.CharField(max_length=300, blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
+    # Per-recipient placeholders, e.g. {"book": "Moonbound", "chapters": 12, "days": 40}
+    extra   = models.JSONField(default=dict, blank=True)
 
     class Meta:
         db_table = 'outreach_recipients'
+
+
+class OutreachTemplate(models.Model):
+    """A staff member's saved message (e.g. the master dashboard's "nudge
+    authors" email). Placeholders are filled per recipient: {name}, {book},
+    {chapters}, {days}, {last_update}."""
+    owner      = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                      related_name='outreach_template')
+    subject    = models.CharField(max_length=200, blank=True)
+    body       = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'outreach_templates'

@@ -1125,3 +1125,170 @@ def replay(request, user_id):
         'screens': out,
         'home_books': popular,
     })
+
+
+# ── Books catalogue: every book, its activity, and nudging its author ─────────
+
+def _catalog_qs():
+    from apps.stories.models import Story
+    pub = Q(chapters__is_published=True)
+    return (Story.objects.select_related('author', 'author__author_profile', 'genre')
+            .annotate(ch_pub=Count('chapters', filter=pub, distinct=True),
+                      ch_all=Count('chapters', distinct=True),
+                      last_chapter=Max('chapters__created_at', filter=pub)))
+
+
+def _author_name(u):
+    profile = getattr(u, 'author_profile', None)
+    pen = (getattr(profile, 'pen_name', '') or '').strip() if profile else ''
+    return pen or u.get_full_name() or u.username
+
+
+def _book_extra(s, now):
+    last = s.last_chapter or s.created_at
+    return {'book': s.title, 'chapters': s.ch_pub, 'days': max((now - last).days, 0),
+            'last_update': timezone.localtime(last).strftime('%d %b %Y')}
+
+
+@api_view(['GET'])
+@permission_classes([IsMaster])
+def catalog(request):
+    """GET /api/master/catalog/?q=&status=&activity=active7|stale14|stale30|stale60|never
+                              &sort=stale|updated|created|chapters|views|title&page=1
+    Every book on the platform with how active its author is, and when we
+    last emailed them."""
+    from apps.notifications.models import OutreachRecipient
+    from apps.stories.models import Story
+    p, now = request.query_params, timezone.now()
+    qs = _catalog_qs()
+    if p.get('q'):
+        q = p['q'].strip()
+        qs = qs.filter(Q(title__icontains=q) | Q(author__username__icontains=q) | Q(author__email__icontains=q)
+                       | Q(author__first_name__icontains=q) | Q(author__last_name__icontains=q)
+                       | Q(author__author_profile__pen_name__icontains=q) | Q(book_code__iexact=q))
+    if p.get('status'):
+        qs = qs.filter(status=p['status'])
+    act = p.get('activity')
+    live = ['published', 'ongoing']
+    if act == 'active7':
+        qs = qs.filter(last_chapter__gte=now - timedelta(days=7))
+    elif act in ('stale14', 'stale30', 'stale60'):
+        cut = now - timedelta(days=int(act[5:]))
+        qs = qs.exclude(status__in=['completed', 'rejected']).filter(
+            Q(last_chapter__lt=cut) | Q(last_chapter__isnull=True, created_at__lt=cut))
+    elif act == 'never':
+        qs = qs.filter(ch_pub=0)
+    from django.db.models import F
+    sort = p.get('sort', 'stale')
+    qs = qs.order_by({
+        'stale':    F('last_chapter').asc(nulls_first=True),
+        'updated':  F('last_chapter').desc(nulls_last=True),
+        'created':  F('created_at').desc(),
+        'chapters': F('ch_pub').desc(),
+        'views':    F('total_views').desc(),
+        'title':    F('title').asc(),
+    }.get(sort, F('last_chapter').asc(nulls_first=True)), '-created_at')
+    try:
+        page = max(1, int(p.get('page', 1)))
+    except ValueError:
+        page = 1
+    size = 50
+    total = qs.count()
+    rows = list(qs[(page - 1) * size: page * size])
+    emails = {s.author.email.lower() for s in rows if s.author.email}
+    contacted = dict(OutreachRecipient.objects.filter(email__in=emails, status=OutreachRecipient.STATUS_SENT)
+                     .values('email').annotate(m=Max('sent_at')).values_list('email', 'm'))
+
+    # Summary across the whole platform (not just this page)
+    all_books = _catalog_qs()
+    d30 = now - timedelta(days=30)
+    authors_total = Story.objects.values('author').distinct().count()
+    authors_active = (Story.objects.filter(chapters__is_published=True, chapters__created_at__gte=d30)
+                      .values('author').distinct().count())
+    summary = {
+        'books': all_books.count(),
+        'live': Story.objects.filter(status__in=live + ['completed']).count(),
+        'completed': Story.objects.filter(Q(status='completed') | Q(is_completed=True)).count(),
+        'updated_7': all_books.filter(last_chapter__gte=now - timedelta(days=7)).count(),
+        'stale_30': all_books.exclude(status__in=['completed', 'rejected']).filter(
+            Q(last_chapter__lt=d30) | Q(last_chapter__isnull=True, created_at__lt=d30)).count(),
+        'no_chapters': all_books.filter(ch_pub=0).count(),
+        'authors_total': authors_total, 'authors_active_30': authors_active,
+    }
+    out = []
+    for s in rows:
+        extra = _book_extra(s, now)
+        out.append({
+            'id': s.pk, 'title': s.title, 'slug': s.slug, 'status': s.status, 'contract_status': s.contract_status,
+            'genre': s.genre.name if s.genre_id else '', 'chapters': s.ch_pub, 'chapters_all': s.ch_all,
+            'words': s.word_count, 'views': s.total_views, 'created_at': _iso(s.created_at),
+            'last_update': _iso(s.last_chapter), 'days_since_update': extra['days'],
+            'author': {'id': s.author_id, 'username': s.author.username, 'name': _author_name(s.author),
+                       'email': s.author.email},
+            'last_contacted': _iso(contacted.get((s.author.email or '').lower())),
+            'placeholders': {'name': _author_name(s.author), **extra},
+        })
+    return Response({'total': total, 'page': page, 'pages': (total + size - 1) // size,
+                     'summary': summary, 'results': out})
+
+
+@api_view(['GET', 'PUT'])
+@permission_classes([IsMaster])
+def message_template(request):
+    """GET/PUT /api/master/message-template/ {subject, body} — the saved message
+    for authors. Placeholders: {name} {book} {chapters} {days} {last_update}."""
+    from apps.notifications.models import OutreachTemplate
+    t, _ = OutreachTemplate.objects.get_or_create(owner=request.user, defaults={
+        'subject': 'Your readers are waiting for "{book}"',
+        'body': ('Hi {name},\n\nIt\'s been {days} days since the last chapter of "{book}" ({chapters} chapters so far). '
+                 'Your readers are asking for more!\n\nIs everything okay? If you need help, an editor, or ideas to '
+                 'get going again, just reply to this email.\n\nWe can\'t wait to read what happens next.'),
+    })
+    if request.method == 'PUT':
+        t.subject = str(request.data.get('subject') or '').strip()[:200]
+        t.body = str(request.data.get('body') or '').strip()[:20000]
+        t.save()
+    return Response({'subject': t.subject, 'body': t.body, 'updated_at': _iso(t.updated_at),
+                     'placeholders': ['{name}', '{book}', '{chapters}', '{days}', '{last_update}']})
+
+
+@api_view(['POST'])
+@permission_classes([IsMaster])
+def catalog_email(request):
+    """POST /api/master/catalog/email/ {story_ids: [...], subject, body}
+    Emails the authors of these books (one email each, placeholders filled in;
+    an author with several of the books gets them listed together)."""
+    from apps.notifications.models import OutreachMessage, OutreachRecipient
+    from apps.notifications.outreach import _in_background
+    subject = str(request.data.get('subject') or '').strip()[:200]
+    body = str(request.data.get('body') or '').strip()
+    ids = [i for i in request.data.get('story_ids') or [] if str(i).isdigit()][:500]
+    if not subject or not body:
+        return Response({'detail': 'Write a subject and a message (or save your template first).'}, status=400)
+    if not ids:
+        return Response({'detail': 'Choose at least one book.'}, status=400)
+    now = timezone.now()
+    by_author = {}
+    for s in _catalog_qs().filter(pk__in=ids).order_by('-last_chapter'):
+        if not s.author.email or s.author.is_banned:
+            continue
+        a = by_author.setdefault(s.author_id, {'user': s.author, 'books': []})
+        a['books'].append(s)
+    if not by_author:
+        return Response({'detail': 'None of these authors has an email address.'}, status=400)
+    label = f'Authors of {len(ids)} book{"s" if len(ids) != 1 else ""}'
+    m = OutreachMessage.objects.create(sender=request.user, subject=subject, body=body, audience='book_authors',
+                                       audience_label=label if len(by_author) > 1 else _author_name(
+                                           next(iter(by_author.values()))['user']))
+    recipients = []
+    for a in by_author.values():
+        first = a['books'][0]
+        extra = _book_extra(first, now)
+        if len(a['books']) > 1:
+            extra['book'] = ' / '.join(b.title for b in a['books'])
+        recipients.append(OutreachRecipient(message=m, user=a['user'], email=a['user'].email,
+                                            name=_author_name(a['user'])[:150], extra=extra))
+    OutreachRecipient.objects.bulk_create(recipients)
+    _in_background(m.pk)
+    n = len(recipients)
+    return Response({'detail': f'Sending to {n} author{"s" if n != 1 else ""}.', 'id': m.pk, 'count': n}, status=201)

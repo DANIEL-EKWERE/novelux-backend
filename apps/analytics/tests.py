@@ -460,3 +460,74 @@ class MasterUsersListTests(TestCase):
                              os='', country='', country_code='', city='', user_id=u.pk)], close=False)
         u.refresh_from_db()
         self.assertIsNotNone(u.last_seen)
+
+
+@override_settings(DEFAULT_FROM_EMAIL='HuxNovel <noreply@novelux.app>')
+class MasterBooksCatalogTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        from apps.chapters.models import Chapter
+        from apps.stories.models import Story
+        cache.clear()
+        U = get_user_model()
+        self.admin = U.objects.create_user(email='boss@x.com', username='boss', password='x', role='admin')
+        self.reader = U.objects.create_user(email='r@x.com', username='ada', password='x')
+        self.busy = U.objects.create_user(email='busy@x.com', username='busy', password='x', role='author')
+        self.quiet = U.objects.create_user(email='quiet@x.com', username='quiet', password='x', role='author',
+                                           first_name='Kemi', last_name='Ade')
+        now = timezone.now()
+        self.fresh = Story.objects.create(author=self.busy, title='Fresh One', slug='fresh', status='ongoing')
+        self.stale = Story.objects.create(author=self.quiet, title='Old Flame', slug='old', status='ongoing')
+        self.stale2 = Story.objects.create(author=self.quiet, title='Second Wind', slug='second', status='ongoing')
+        Story.objects.create(author=self.busy, title='Empty', slug='empty', status='draft')
+        c1 = Chapter.objects.create(story=self.fresh, title='One', chapter_number=1, content='x', is_published=True)
+        for n in (1, 2, 3):
+            ch = Chapter.objects.create(story=self.stale, title=f'C{n}', chapter_number=n, content='x', is_published=True)
+            Chapter.objects.filter(pk=ch.pk).update(created_at=now - timedelta(days=45))
+        Chapter.objects.create(story=self.stale, title='Draft', chapter_number=4, content='x', is_published=False)
+        ch = Chapter.objects.create(story=self.stale2, title='C1', chapter_number=1, content='x', is_published=True)
+        Chapter.objects.filter(pk=ch.pk).update(created_at=now - timedelta(days=20))
+        Story.objects.filter(pk__in=[self.stale.pk, self.stale2.pk]).update(created_at=now - timedelta(days=90))
+        self.c = APIClient()
+        self.c.force_authenticate(self.admin)
+
+    def test_admins_only(self):
+        self.c.force_authenticate(self.reader)
+        self.assertEqual(self.c.get('/api/master/catalog/').status_code, 403)
+
+    def test_list_details_filters_and_summary(self):
+        d = self.c.get('/api/master/catalog/').data
+        self.assertEqual(d['results'][0]['slug'], 'empty')                 # no chapters → most neglected first
+        row = next(r for r in d['results'] if r['slug'] == 'old')
+        self.assertEqual((row['chapters'], row['chapters_all'], row['days_since_update']), (3, 4, 45))
+        self.assertEqual(row['author']['name'], 'Kemi Ade')
+        self.assertIsNone(row['last_contacted'])
+        slugs = lambda q: [r['slug'] for r in self.c.get('/api/master/catalog/?' + q).data['results']]
+        self.assertEqual(slugs('activity=stale30'), ['old'])
+        self.assertEqual(slugs('activity=active7'), ['fresh'])
+        self.assertEqual(slugs('activity=never'), ['empty'])
+        self.assertEqual(slugs('q=kemi&sort=title'), ['old', 'second'])
+        s = d['summary']
+        self.assertEqual((s['books'], s['updated_7'], s['stale_30'], s['no_chapters']), (4, 1, 1, 1))
+        self.assertEqual((s['authors_active_30'], s['authors_total']), (2, 2))
+
+    def test_template_and_email_authors(self):
+        from django.core import mail
+        t = self.c.get('/api/master/message-template/').data
+        self.assertIn('{book}', t['body'])                                  # a sensible default to start from
+        self.c.put('/api/master/message-template/', {'subject': 'About {book}', 'body': 'Hi {name}, {days} days since chapter {chapters}.'}, format='json')
+        self.assertEqual(self.c.get('/api/master/message-template/').data['subject'], 'About {book}')
+        r = self.c.post('/api/master/catalog/email/', {'story_ids': [self.stale.pk, self.stale2.pk, self.fresh.pk],
+                                                       'subject': 'About {book}', 'body': 'Hi {name}, {days} days since chapter {chapters}.'},
+                        format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data['count'], 2)                                # one email per author
+        by_to = {m.to[0]: m for m in mail.outbox}
+        quiet = by_to['quiet@x.com']
+        self.assertIn('Second Wind', quiet.subject)                         # both of their books, together
+        self.assertIn('Old Flame', quiet.subject)
+        self.assertIn('Hi Kemi Ade', quiet.body)
+        self.assertEqual(quiet.reply_to, ['boss@x.com'])
+        self.assertIn('About Fresh One', by_to['busy@x.com'].subject)
+        row = next(x for x in self.c.get('/api/master/catalog/').data['results'] if x['slug'] == 'old')
+        self.assertIsNotNone(row['last_contacted'])

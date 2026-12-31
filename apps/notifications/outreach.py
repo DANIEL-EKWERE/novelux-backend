@@ -122,12 +122,19 @@ def resolve_recipients(user, data):
     return list(out.values()), None
 
 
-def _render(message, name):
+def fill(text, name='', extra=None):
+    """Replace {name}, {book}, {chapters}, {days}, {last_update} (unknown ones stay as typed)."""
+    values = {'name': name or 'there', **{k: str(v) for k, v in (extra or {}).items()}}
+    for key, value in values.items():
+        text = text.replace('{' + key + '}', value)
+    return text
+
+
+def _render(message, name, extra=None):
     """(plain text, HTML) for one recipient."""
     sender = message.sender
     who = f'{_display(sender)}, {ROLE_TITLES.get(sender.role, "HuxNovel team")}' if sender else 'The HuxNovel team'
-    greeting_name = name or 'there'
-    text = message.body.replace('{name}', greeting_name)
+    text = fill(message.body, name, extra)
     footer = f'— {who} at HuxNovel\nReply to this email to answer {(_display(sender) if sender else "us")} directly.'
     plain = f'{text}\n\n{footer}'
     body_html = html.escape(text).replace('\n', '<br>')
@@ -143,11 +150,11 @@ def _render(message, name):
 
 
 def _send_one(message, r):
-    plain, page = _render(message, r.name)
+    plain, page = _render(message, r.name, r.extra)
     sender = message.sender
     from_addr = parseaddr(settings.DEFAULT_FROM_EMAIL)[1] or 'noreply@novelux.app'
     from_name = f'{_display(sender)} via HuxNovel' if sender else 'HuxNovel'
-    mail = EmailMultiAlternatives(message.subject, plain, formataddr((from_name, from_addr)), [r.email],
+    mail = EmailMultiAlternatives(fill(message.subject, r.name, r.extra), plain, formataddr((from_name, from_addr)), [r.email],
                                   reply_to=[sender.email] if sender and sender.email else None)
     mail.attach_alternative(page, 'text/html')
     mail.send(fail_silently=False)

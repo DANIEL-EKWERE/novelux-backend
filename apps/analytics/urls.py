@@ -14,6 +14,7 @@ urlpatterns = [
     path('books/',                  master.books),
     path('catalog/',                master.catalog),
     path('catalog/email/',          master.catalog_email),
+    path('catalog/<int:pk>/action/', master.catalog_action),
     path('message-template/',       master.message_template),
     path('revenue/',                master.revenue),
 ]

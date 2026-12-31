@@ -286,6 +286,7 @@ class Story(models.Model):
             ('awaiting_signature',  'Awaiting Signature'),
             ('signed',              'Signed'),
             ('rejected',            'Rejected'),
+            ('terminated',          'Terminated'),
         ],
         default='none',
     )

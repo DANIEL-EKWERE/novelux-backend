@@ -1171,7 +1171,13 @@ def catalog(request):
     if p.get('contract') == 'signed':
         qs = qs.filter(contract_status='signed')
     elif p.get('contract') == 'none':
-        qs = qs.exclude(contract_status='signed')
+        qs = qs.exclude(contract_status__in=['signed', 'terminated'])
+    elif p.get('contract') == 'terminated':
+        qs = qs.filter(contract_status='terminated')
+    if p.get('suspended') == 'book':
+        qs = qs.filter(status='rejected')
+    elif p.get('suspended') == 'author':
+        qs = qs.filter(author__is_banned=True)
     # activity: "activeN" = a new chapter within N days (1 = last 24 hours);
     # "staleN" = unfinished book with no new chapter for N+ days; "never" = no chapters
     act = p.get('activity') or ''
@@ -1232,7 +1238,7 @@ def catalog(request):
             'words': s.word_count, 'views': s.total_views, 'created_at': _iso(s.created_at),
             'last_update': _iso(s.last_chapter), 'days_since_update': extra['days'],
             'author': {'id': s.author_id, 'username': s.author.username, 'name': _author_name(s.author),
-                       'email': s.author.email},
+                       'email': s.author.email, 'suspended': s.author.is_banned},
             'last_contacted': _iso(contacted.get((s.author.email or '').lower())),
             'placeholders': {'name': _author_name(s.author), **extra},
         })
@@ -1300,3 +1306,121 @@ def catalog_email(request):
     _in_background(m.pk)
     n = len(recipients)
     return Response({'detail': f'Sending to {n} author{"s" if n != 1 else ""}.', 'id': m.pk, 'count': n}, status=201)
+
+
+# ── Books catalogue: suspend a book / its author, end its contract ────────────
+
+def _email_one(sender, user, subject, body):
+    """Email one author (through the outreach sender, so it shows in Sent)."""
+    from apps.notifications.models import OutreachMessage, OutreachRecipient
+    from apps.notifications.outreach import _in_background
+    if not user.email:
+        return
+    m = OutreachMessage.objects.create(sender=sender, subject=subject, body=body, audience='book_authors',
+                                       audience_label=_author_name(user))
+    OutreachRecipient.objects.create(message=m, user=user, email=user.email, name=_author_name(user)[:150])
+    _in_background(m.pk)
+
+
+@api_view(['POST'])
+@permission_classes([IsMaster])
+def catalog_action(request, pk):
+    """POST /api/master/catalog/<story id>/action/
+    {action, reason, notify=true, take_down=true (terminate_contract only)}
+
+    suspend_book / restore_book           hide the book everywhere / bring it back
+    suspend_author / unsuspend_author     block the account (all their books hide) / undo
+    terminate_contract / reinstate_contract   end the book's contract / undo
+    The author gets an in-app notification and an email unless notify is false."""
+    from apps.editorial.models import ContractApplication
+    from apps.editorial.views import _notify_author
+    from apps.stories.models import Story
+    story = get_object_or_404(Story.objects.select_related('author'), pk=pk)
+    author = story.author
+    action = request.data.get('action') or ''
+    reason = str(request.data.get('reason') or '').strip()[:2000]
+    notify = request.data.get('notify', True) not in (False, 'false', '0', 0)
+    why = f'\n\nReason: {reason}' if reason else ''
+    title = message = ''
+
+    if action == 'suspend_book':
+        if story.status == 'rejected':
+            return Response({'detail': 'This book is already suspended.'}, status=400)
+        story.status = 'rejected'
+        story.save(update_fields=['status'])
+        title = f'"{story.title}" has been suspended'
+        message = (f'Your book "{story.title}" has been taken off HuxNovel and readers can no longer see it.{why}'
+                   '\n\nIf you have questions, reply to this email or contact your editor.')
+        done = f'"{story.title}" is suspended.'
+    elif action == 'restore_book':
+        if story.status != 'rejected':
+            return Response({'detail': 'This book is not suspended.'}, status=400)
+        has_chapters = story.chapters.filter(is_published=True).exists()
+        story.status = 'completed' if story.is_completed else 'ongoing' if has_chapters or \
+            story.contract_status == 'signed' else 'draft'
+        story.save(update_fields=['status'])
+        title = f'"{story.title}" is back on HuxNovel'
+        message = f'Good news: your book "{story.title}" is visible to readers again.'
+        done = f'"{story.title}" is restored ({story.status}).'
+    elif action == 'suspend_author':
+        if author.is_banned:
+            return Response({'detail': 'This author is already suspended.'}, status=400)
+        if author.pk == request.user.pk or author.is_superuser or getattr(author, 'role', '') == 'admin':
+            return Response({'detail': 'You can\'t suspend this account.'}, status=400)
+        # Notify before blocking (a blocked account can't open the app, but the email still reaches them)
+        title = 'Your HuxNovel account has been suspended'
+        message = ('Your HuxNovel author account has been suspended, so you can\'t sign in and your books are '
+                   f'hidden from readers.{why}\n\nIf you think this is a mistake, reply to this email.')
+        author.is_banned, author.is_active, author.ban_reason = True, False, reason
+        author.save(update_fields=['is_banned', 'is_active', 'ban_reason'])
+        done = f'{_author_name(author)} is suspended; all their books are hidden.'
+    elif action == 'unsuspend_author':
+        if not author.is_banned:
+            return Response({'detail': 'This author is not suspended.'}, status=400)
+        author.is_banned, author.is_active, author.ban_reason = False, True, ''
+        author.save(update_fields=['is_banned', 'is_active', 'ban_reason'])
+        title = 'Your HuxNovel account is active again'
+        message = 'Your author account has been restored. You can sign in and your books are visible again.'
+        done = f'{_author_name(author)} is active again.'
+    elif action == 'terminate_contract':
+        if story.contract_status != 'signed':
+            return Response({'detail': 'This book has no signed contract to terminate.'}, status=400)
+        now = timezone.now()
+        fields = ['contract_status']
+        story.contract_status = 'terminated'
+        take_down = request.data.get('take_down', True) not in (False, 'false', '0', 0)
+        if take_down:
+            story.status = 'rejected'
+            fields.append('status')
+        story.save(update_fields=fields)
+        ContractApplication.objects.filter(story=story).update(
+            status=ContractApplication.STATUS_TERMINATED, terminated_at=now, termination_reason=reason)
+        title = f'Your contract for "{story.title}" has been terminated'
+        message = (f'Your publishing contract for "{story.title}" has been terminated as of '
+                   f'{timezone.localtime(now).strftime("%d %B %Y")}.'
+                   + (' The book has been taken off HuxNovel.' if take_down else '') + why
+                   + '\n\nIf you have questions, reply to this email or contact your editor.')
+        done = f'Contract for "{story.title}" terminated' + (' and the book taken down.' if take_down else '.')
+    elif action == 'reinstate_contract':
+        if story.contract_status != 'terminated':
+            return Response({'detail': 'This book\'s contract is not terminated.'}, status=400)
+        story.contract_status = 'signed'
+        story.save(update_fields=['contract_status'])
+        ContractApplication.objects.filter(story=story).update(
+            status=ContractApplication.STATUS_SIGNED, terminated_at=None, termination_reason='')
+        title = f'Your contract for "{story.title}" is active again'
+        message = (f'Your publishing contract for "{story.title}" has been reinstated.'
+                   + (' (The book is still suspended; we\'ll let you know when it\'s back.)'
+                      if story.status == 'rejected' else ''))
+        done = f'Contract for "{story.title}" reinstated' + (
+            ' (the book is still suspended; restore it separately).' if story.status == 'rejected' else '.')
+    else:
+        return Response({'detail': 'Unknown action.'}, status=400)
+
+    if notify:
+        _notify_author(author, title, message.replace('\n\n', ' '), {'screen': 'my_books', 'slug': story.slug})
+        _email_one(request.user, author, title, f'Hi {{name}},\n\n{message}\n\nThe HuxNovel Team')
+    story.refresh_from_db(fields=['status', 'contract_status'])
+    author.refresh_from_db(fields=['is_banned'])
+    return Response({'detail': done, 'status': story.status, 'contract_status': story.contract_status,
+                     'author_suspended': author.is_banned})

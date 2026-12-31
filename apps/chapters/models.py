@@ -862,10 +862,11 @@ class Chapter(models.Model):
 
         # Mark signing-pipeline stories as ongoing/signed — explicitly skip rejected ones
         _signing_statuses = ['under_review', 'se_approved', 'contract_sent', 'awaiting_signature', 'signed']
+        # (books taken down / suspended stay down)
         Story.objects.filter(
             author=author,
             contract_status__in=_signing_statuses,
-        ).update(
+        ).exclude(status='rejected').update(
             status='ongoing',
             contract_status='signed',
         )

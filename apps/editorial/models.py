@@ -1102,6 +1102,7 @@ class ContractApplication(models.Model):
     STATUS_REJECTED  = 'rejected'
     STATUS_CONTRACT_SENT = 'contract_sent'
     STATUS_SIGNED    = 'signed'
+    STATUS_TERMINATED = 'terminated'
 
     STATUS_CHOICES = [
         ('pending',       'Pending'),
@@ -1110,6 +1111,7 @@ class ContractApplication(models.Model):
         ('rejected',      'Rejected'),
         ('contract_sent', 'Contract Sent'),
         ('signed',        'Signed'),
+        ('terminated',    'Terminated'),
     ]
 
     story        = models.OneToOneField('stories.Story', on_delete=models.CASCADE,
@@ -1128,6 +1130,9 @@ class ContractApplication(models.Model):
     signed_at    = models.DateTimeField(null=True, blank=True)
     rejected_at  = models.DateTimeField(null=True, blank=True)
     rejection_reason = models.TextField(blank=True)
+    # Ended by the platform (Master dashboard → Books)
+    terminated_at = models.DateTimeField(null=True, blank=True)
+    termination_reason = models.TextField(blank=True)
     contract_type = models.CharField(max_length=20,
                        choices=[('exclusive','Exclusive'),('non_exclusive','Non-Exclusive')],
                        default='non_exclusive')

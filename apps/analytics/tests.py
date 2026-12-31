@@ -542,3 +542,89 @@ class MasterBooksCatalogTests(TestCase):
         self.assertEqual(slugs('activity=stale90'), [])                         # nobody 3 months+ yet
         self.assertEqual(slugs('activity=stale30&contract=signed'), ['old'])
         self.assertEqual(slugs('contract=none&activity=stale14'), ['second'])
+
+
+class MasterBookActionsTests(TestCase):
+    """Master → Books: suspend a book / its author, terminate the contract."""
+    def setUp(self):
+        from apps.editorial.models import ContractApplication
+        from apps.stories.models import Story
+        U = get_user_model()
+        self.admin = U.objects.create_user(email='boss@x.com', username='boss', password='x', role='admin')
+        self.author = U.objects.create_user(email='au@x.com', username='au', password='x', role='author')
+        self.book = Story.objects.create(author=self.author, title='Signed Book', slug='signed', status='ongoing',
+                                         contract_status='signed')
+        self.app = ContractApplication.objects.create(story=self.book, author=self.author, status='signed')
+        self.c = APIClient()
+        self.c.force_authenticate(self.admin)
+
+    def act(self, action, **extra):
+        return self.c.post(f'/api/master/catalog/{self.book.pk}/action/', {'action': action, **extra}, format='json')
+
+    def test_admins_only(self):
+        self.c.force_authenticate(self.author)
+        self.assertEqual(self.act('suspend_book').status_code, 403)
+
+    def test_suspend_and_restore_book(self):
+        from apps.notifications.models import Notification, OutreachRecipient
+        r = self.act('suspend_book', reason='Inactive for 3 months')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.book.refresh_from_db()
+        self.assertEqual(self.book.status, 'rejected')
+        self.assertTrue(Notification.objects.filter(recipient=self.author).exists())
+        self.assertTrue(OutreachRecipient.objects.filter(email='au@x.com').exists())
+        self.assertEqual(self.act('suspend_book').status_code, 400)          # already suspended
+        rows = self.c.get('/api/master/catalog/?suspended=book').data['results']
+        self.assertEqual([x['id'] for x in rows], [self.book.pk])
+        self.assertEqual(self.act('restore_book').status_code, 200)
+        self.book.refresh_from_db()
+        self.assertEqual(self.book.status, 'ongoing')
+
+    def test_suspend_author_without_notifying(self):
+        from apps.notifications.models import OutreachRecipient
+        r = self.act('suspend_author', reason='Plagiarism', notify=False)
+        self.assertEqual(r.status_code, 200, r.data)
+        self.author.refresh_from_db()
+        self.assertTrue(self.author.is_banned)
+        self.assertFalse(self.author.is_active)
+        self.assertFalse(OutreachRecipient.objects.exists())
+        row = self.c.get('/api/master/catalog/?suspended=author').data['results'][0]
+        self.assertTrue(row['author']['suspended'])
+        self.assertEqual(self.act('unsuspend_author').status_code, 200)
+        self.author.refresh_from_db()
+        self.assertFalse(self.author.is_banned)
+        self.assertTrue(self.author.is_active)
+
+    def test_cannot_suspend_an_admin(self):
+        from apps.stories.models import Story
+        own = Story.objects.create(author=self.admin, title='Mine', slug='mine', status='ongoing')
+        r = self.c.post(f'/api/master/catalog/{own.pk}/action/', {'action': 'suspend_author'}, format='json')
+        self.assertEqual(r.status_code, 400)
+
+    def test_terminate_and_reinstate_contract(self):
+        r = self.act('terminate_contract', reason='No updates for 3 months')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.book.refresh_from_db(); self.app.refresh_from_db()
+        self.assertEqual((self.book.contract_status, self.book.status), ('terminated', 'rejected'))
+        self.assertEqual(self.app.status, 'terminated')
+        self.assertIsNotNone(self.app.terminated_at)
+        self.assertEqual(self.app.termination_reason, 'No updates for 3 months')
+        self.assertEqual(self.act('terminate_contract').status_code, 400)
+        rows = self.c.get('/api/master/catalog/?contract=terminated').data['results']
+        self.assertEqual([x['id'] for x in rows], [self.book.pk])
+        self.assertEqual(self.act('reinstate_contract').status_code, 200)
+        self.book.refresh_from_db(); self.app.refresh_from_db()
+        self.assertEqual((self.book.contract_status, self.book.status), ('signed', 'rejected'))   # still down
+        self.assertEqual(self.app.status, 'signed')
+
+    def test_terminate_keeping_the_book_up(self):
+        self.assertEqual(self.act('terminate_contract', take_down=False).status_code, 200)
+        self.book.refresh_from_db()
+        self.assertEqual((self.book.contract_status, self.book.status), ('terminated', 'ongoing'))
+
+    def test_suspended_book_stays_down_when_author_signs_again(self):
+        from apps.chapters.models import Chapter
+        self.act('suspend_book', notify=False)
+        Chapter.publish_held_chapters_for_author(self.author)
+        self.book.refresh_from_db()
+        self.assertEqual(self.book.status, 'rejected')

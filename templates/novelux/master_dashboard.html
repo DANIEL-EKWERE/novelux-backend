@@ -915,7 +915,8 @@ loaders.books = async () => {
           <optgroup label="Updated within"><option value="active1">Last 24 hours</option><option value="active7">Last week</option><option value="active14">Last 2 weeks</option><option value="active30">Last month</option><option value="active90">Last 3 months</option></optgroup>
           <optgroup label="No new chapter for"><option value="stale7">1 week+</option><option value="stale14">2 weeks+</option><option value="stale30">1 month+</option><option value="stale60">2 months+</option><option value="stale90">3 months+</option><option value="stale180">6 months+</option><option value="stale365">1 year+</option></optgroup>
           <option value="never">No chapters yet</option></select>
-        <select id="catContract"><option value="">Any contract</option><option value="signed">Contracted (signed)</option><option value="none">Not contracted</option></select>
+        <select id="catContract"><option value="">Any contract</option><option value="signed">Contracted (signed)</option><option value="none">Not contracted</option><option value="terminated">Contract terminated</option></select>
+        <select id="catSusp"><option value="">Suspended or not</option><option value="book">Suspended books</option><option value="author">Suspended authors</option></select>
         <select id="catSort"><option value="stale">Longest without update</option><option value="updated">Recently updated</option><option value="created">Newest</option><option value="chapters">Most chapters</option><option value="views">Most read</option><option value="title">Title A–Z</option></select>
       </div>
       <div class="row" id="catBulk" style="display:none;gap:8px;align-items:center;margin-bottom:10px;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--role) 9%,transparent);">
@@ -925,7 +926,7 @@ loaders.books = async () => {
       <div class="row" id="catPager" style="justify-content:center;gap:8px;margin-top:10px;"></div>
     </div>
     <div id="booksExtra" style="margin-top:12px;"></div>`;
-  ['#catStatus', '#catAct', '#catContract', '#catSort'].forEach(sel => $(sel).onchange = () => { catPage = 1; loadCatalog(); });
+  ['#catStatus', '#catAct', '#catContract', '#catSusp', '#catSort'].forEach(sel => $(sel).onchange = () => { catPage = 1; loadCatalog(); });
   let t; $('#catQ').oninput = () => { clearTimeout(t); t = setTimeout(() => { catPage = 1; loadCatalog(); }, 350); };
   API.get('/master/message-template/').then(d => { $('#tplSub').value = d.subject; $('#tplBody').value = d.body; }).catch(() => {});
   catSelected = new Map();
@@ -953,7 +954,7 @@ let catPage = 1, catRows = [], catSelected = new Map();
 const fillTpl = (text, ph) => String(text || '').replace(/\{(name|book|chapters|days|last_update)\}/g, (m, k) => ph[k] ?? m);
 async function loadCatalog() {
   const q = new URLSearchParams({ q: $('#catQ').value, status: $('#catStatus').value, activity: $('#catAct').value,
-                                  contract: $('#catContract').value,
+                                  contract: $('#catContract').value, suspended: $('#catSusp').value,
                                   sort: $('#catSort').value, page: catPage });
   try {
     const d = await API.get('/master/catalog/?' + q);
@@ -974,14 +975,15 @@ async function loadCatalog() {
         <td><input type="checkbox" data-i="${i}" ${catSelected.has(r.id) ? 'checked' : ''}></td>
         <td><a href="/explore/${_e(r.slug)}/" target="_blank" style="font-weight:600;">${_e(r.title)}</a><div class="muted sm">${_e(r.genre)}${r.contract_status !== 'none' ? ' · ' + _e(r.contract_status.replace(/_/g, ' ')) : ''}</div></td>
         <td><a href="#" style="color:var(--role)" onclick="event.preventDefault();openUser(${r.author.id})">${_e(r.author.name)}</a><div class="muted sm">${_e(r.author.email)}</div></td>
-        <td>${_e(r.status)}</td>
+        <td>${r.status === 'rejected' ? '<span class="bdg bad">Book suspended</span>' : _e(r.status)}${r.author.suspended ? '<div><span class="bdg bad">Author suspended</span></div>' : ''}${r.contract_status === 'terminated' ? '<div><span class="bdg bad">Contract terminated</span></div>' : ''}</td>
         <td>${_n(r.chapters)}${r.chapters_all > r.chapters ? `<div class="muted sm">+${_n(r.chapters_all - r.chapters)} unpublished</div>` : ''}</td>
         <td>${_n(r.words)}</td><td>${_dd(r.created_at)}</td>
         <td style="${tone(r)}">${r.last_update ? _dd(r.last_update) : 'No chapters'}<div class="muted sm" style="font-weight:400;">${r.last_update ? ago(r.days_since_update) : 'created ' + ago(r.days_since_update)}</div></td>
         <td>${_n(r.views)}</td>
         <td class="sm">${r.last_contacted ? _dd(r.last_contacted) : '<span class="muted">Never</span>'}</td>
         <td style="white-space:nowrap;"><button class="btn" style="padding:5px 9px;font-size:12px;" onclick="catSendTemplate(${i})">Send message</button>
-          <button class="btn" style="padding:5px 9px;font-size:12px;" onclick="catWrite(${i})">Write…</button></td></tr>`).join('')}
+          <button class="btn" style="padding:5px 9px;font-size:12px;" onclick="catWrite(${i})">Write…</button>
+          <button class="btn" style="padding:5px 9px;font-size:12px;" onclick="catManage(${i})">Manage ▾</button></td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty">No books match.</div>';
     $('#catTable').querySelectorAll('input[data-i]').forEach(cb => cb.onchange = () => {
       const r = catRows[+cb.dataset.i];
@@ -1024,6 +1026,56 @@ function catWrite(i) {
   if (typeof openOutreach !== 'function') return note('Email window not loaded — refresh the page.');
   openOutreach({ emails: r.author.email, subject: fillTpl($('#tplSub').value, r.placeholders),
                  body: fillTpl($('#tplBody').value, r.placeholders) });
+}
+
+// Suspend a book / its author, end or reinstate the contract
+function catManage(i) {
+  const r = catRows[i];
+  const acts = [
+    r.status === 'rejected'
+      ? ['restore_book', 'Restore book', 'Make the book visible to readers again.']
+      : ['suspend_book', 'Suspend book', 'Hide this book everywhere (app, website, search). You can restore it later.', true],
+    r.author.suspended
+      ? ['unsuspend_author', 'Unsuspend author', 'Let the author sign in again; their books become visible again.']
+      : ['suspend_author', 'Suspend author', 'Block the account: the author can\'t sign in and ALL their books are hidden.', true],
+    r.contract_status === 'signed' ? ['terminate_contract', 'Terminate contract', 'End the publishing contract for this book.', true]
+      : r.contract_status === 'terminated' ? ['reinstate_contract', 'Reinstate contract', 'Undo the termination (the contract becomes signed again).'] : null,
+  ].filter(Boolean);
+  let dlg = document.getElementById('catDlg');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'catDlg'; document.body.appendChild(dlg); }
+  dlg.style.cssText = 'border:1px solid var(--border);border-radius:12px;padding:18px;max-width:min(460px,calc(100vw - 32px));width:100%;background:var(--bg);color:var(--fg);';
+  dlg.innerHTML = `<h3 style="margin:0 0 4px;">${_e(r.title)}</h3>
+    <div class="muted sm" style="margin-bottom:12px;">by ${_e(r.author.name)} · ${_e(r.author.email)}</div>
+    ${acts.map(([a, label, help, danger]) => `<label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;cursor:pointer;">
+      <input type="radio" name="catAct" value="${a}" style="margin-top:3px;"><span><b style="${danger ? 'color:var(--bad);' : ''}">${label}</b><div class="muted sm">${help}</div></span></label>`).join('')}
+    <div id="catTake" style="display:none;margin:4px 0 0 26px;"><label class="sm"><input type="checkbox" id="catTakeDown" checked> Also take the book down</label></div>
+    <textarea id="catReason" rows="3" placeholder="Reason (shown to the author)" style="width:100%;box-sizing:border-box;margin-top:10px;"></textarea>
+    <label class="sm" style="display:block;margin-top:6px;"><input type="checkbox" id="catNotify" checked> Notify the author (in-app and email)</label>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px;">
+      <button class="btn" onclick="document.getElementById('catDlg').close()">Cancel</button>
+      <button class="btn" id="catGo" disabled style="background:var(--bad);color:#fff;border-color:var(--bad);">Confirm</button></div>`;
+  dlg.querySelectorAll('input[name=catAct]').forEach(rb => rb.onchange = () => {
+    $('#catGo').disabled = false;
+    $('#catTake').style.display = rb.value === 'terminate_contract' ? 'block' : 'none';
+    const a = acts.find(x => x[0] === rb.value);
+    $('#catGo').textContent = a[1];
+    $('#catGo').style.background = a[3] ? 'var(--bad)' : 'var(--role)';
+    $('#catGo').style.borderColor = a[3] ? 'var(--bad)' : 'var(--role)';
+  });
+  $('#catGo').onclick = async () => {
+    const action = dlg.querySelector('input[name=catAct]:checked')?.value;
+    if (!action) return;
+    const reason = $('#catReason').value.trim();
+    const danger = acts.find(x => x[0] === action)[3];
+    if (danger && !reason && !confirm('No reason given. Continue anyway?')) return;
+    $('#catGo').disabled = true;
+    try {
+      const d = await API.send(`/master/catalog/${r.id}/action/`, 'POST',
+        { action, reason, notify: $('#catNotify').checked, take_down: $('#catTakeDown').checked });
+      dlg.close(); note(d.detail); loadCatalog();
+    } catch (e) { $('#catGo').disabled = false; note(e.detail || 'Could not do that'); }
+  };
+  dlg.showModal();
 }
 
 // ── Revenue ──────────────────────────────────────────────────────────────────

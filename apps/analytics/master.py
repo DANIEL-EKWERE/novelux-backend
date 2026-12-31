@@ -1168,12 +1168,20 @@ def catalog(request):
                        | Q(author__author_profile__pen_name__icontains=q) | Q(book_code__iexact=q))
     if p.get('status'):
         qs = qs.filter(status=p['status'])
-    act = p.get('activity')
+    if p.get('contract') == 'signed':
+        qs = qs.filter(contract_status='signed')
+    elif p.get('contract') == 'none':
+        qs = qs.exclude(contract_status='signed')
+    # activity: "activeN" = a new chapter within N days (1 = last 24 hours);
+    # "staleN" = unfinished book with no new chapter for N+ days; "never" = no chapters
+    act = p.get('activity') or ''
     live = ['published', 'ongoing']
-    if act == 'active7':
-        qs = qs.filter(last_chapter__gte=now - timedelta(days=7))
-    elif act in ('stale14', 'stale30', 'stale60'):
-        cut = now - timedelta(days=int(act[5:]))
+    import re as _re
+    m = _re.fullmatch(r'(active|stale)(\d{1,4})', act)
+    if m and m.group(1) == 'active':
+        qs = qs.filter(last_chapter__gte=now - timedelta(days=int(m.group(2))))
+    elif m:
+        cut = now - timedelta(days=int(m.group(2)))
         qs = qs.exclude(status__in=['completed', 'rejected']).filter(
             Q(last_chapter__lt=cut) | Q(last_chapter__isnull=True, created_at__lt=cut))
     elif act == 'never':

@@ -531,3 +531,14 @@ class MasterBooksCatalogTests(TestCase):
         self.assertIn('About Fresh One', by_to['busy@x.com'].subject)
         row = next(x for x in self.c.get('/api/master/catalog/').data['results'] if x['slug'] == 'old')
         self.assertIsNotNone(row['last_contacted'])
+
+    def test_activity_groups_and_contract_filter(self):
+        from apps.stories.models import Story
+        Story.objects.filter(pk=self.stale.pk).update(contract_status='signed')
+        slugs = lambda q: sorted(r['slug'] for r in self.c.get('/api/master/catalog/?' + q).data['results'])
+        self.assertEqual(slugs('activity=active1'), ['fresh'])                  # last 24 hours
+        self.assertEqual(slugs('activity=active30'), ['fresh', 'second'])       # within a month
+        self.assertEqual(slugs('activity=stale14'), ['old', 'second'])
+        self.assertEqual(slugs('activity=stale90'), [])                         # nobody 3 months+ yet
+        self.assertEqual(slugs('activity=stale30&contract=signed'), ['old'])
+        self.assertEqual(slugs('contract=none&activity=stale14'), ['second'])
